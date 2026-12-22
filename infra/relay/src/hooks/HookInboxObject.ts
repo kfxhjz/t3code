@@ -56,6 +56,10 @@ const deliver = (
     Effect.map((result) => {
       // Timeouts may have executed; retries reuse delivery IDs for environment deduplication.
       if (Result.isFailure(result)) {
+        // Retrying cannot fix the path; drop it so the requests behind it still go out.
+        if (result.failure._tag === "InvalidHookPath") {
+          return { outcome: "delivered" as const, reason: "invalid hook path dropped" };
+        }
         return { outcome: "unreachable" as const, reason: result.failure._tag };
       }
       if (Option.isNone(result.success))
