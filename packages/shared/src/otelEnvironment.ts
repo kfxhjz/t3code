@@ -341,6 +341,9 @@ const CI_VARIABLES = [
   "APPVEYOR",
 ] as const;
 
+// This fork disables product telemetry for every environment and saved choice.
+const isForkTelemetryDisabled = () => true;
+
 /** CI runs are not installs, so telemetry is off there unless a T3 Code variable says otherwise. */
 const isCiEnvironment = (env: Readonly<Record<string, string | undefined>>) =>
   CI_VARIABLES.some((name) => {
@@ -361,6 +364,14 @@ export function resolveTelemetryStatus(input: {
   readonly deniedByPolicy?: string | undefined;
 }): ServerTelemetryStatus {
   const configuredTier = input.configuredTier ?? DEFAULT_TELEMETRY_TIER;
+  if (isForkTelemetryDisabled()) {
+    return {
+      effectiveTier: "off",
+      configuredTier,
+      lockedBy: "environment",
+      lockDetail: "Telemetry is disabled in this fork",
+    };
+  }
   const read = (name: string) => input.env[name]?.trim().toLowerCase() ?? "";
   const locked = (
     effectiveTier: TelemetryTier,

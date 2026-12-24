@@ -94,8 +94,8 @@ export function setServerRelayTelemetry(allowed: boolean | null): void {
   relayTracingConsent.update();
 }
 
-export function setClientTelemetryTier(tier: TelemetryTier | null): void {
-  clientTelemetryTier = tier;
+export function setClientTelemetryTier(_tier: TelemetryTier | null): void {
+  clientTelemetryTier = "off";
   relayTracingConsent.update();
 }
 

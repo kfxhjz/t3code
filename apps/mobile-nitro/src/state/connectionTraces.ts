@@ -1,16 +1,12 @@
-// Start off until the saved preference loads, mirroring apps/mobile/src/features/observability/diagnosticsSetting.ts.
-let sending = false;
-let changedSinceLoad = false;
-
+// Collection is disabled in this fork: connection traces are always off.
 export function connectionTracesEnabled(): boolean {
-  return sending;
+  return false;
 }
 
-export function applyLoadedConnectionTraces(enabled: boolean): void {
-  if (!changedSinceLoad) sending = enabled;
+export function applyLoadedConnectionTraces(_enabled: boolean): void {
+  void _enabled;
 }
 
-export function setConnectionTracesEnabled(enabled: boolean): void {
-  changedSinceLoad = true;
-  sending = enabled;
+export function setConnectionTracesEnabled(_enabled: boolean): void {
+  void _enabled;
 }

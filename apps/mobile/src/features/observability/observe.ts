@@ -24,12 +24,14 @@ if (!__DEV__) {
 }
 
 let latestConfiguration = 0;
+// Collection is disabled in this fork: crash reports are never dispatched.
+const isForkCrashReportsDisabled = () => true;
 
 // While sending is off, a dispatch pass drops what it finds, so one runs before turning it back on.
 // Best effort: Observe skips the pass while it is backing off from a failed send.
 export async function setCrashReportsEnabled(enabled: boolean) {
   const configuration = ++latestConfiguration;
-  const dispatchingEnabled = crashReportingAvailable && enabled;
+  const dispatchingEnabled = crashReportingAvailable && enabled && !isForkCrashReportsDisabled();
   if (dispatchingEnabled) {
     await Observe.dispatchEvents();
     if (configuration !== latestConfiguration) return;
