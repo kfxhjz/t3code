@@ -639,7 +639,9 @@ jobs:
             ${extra_args[@]+"${extra_args[@]}"}
 
       - name: Smoke-test CLI archive
-        if: inputs.cli_archive && inputs.verify_runner == ''
+        if: >-
+          inputs.cli_archive && inputs.verify_runner == '' &&
+          !(inputs.platform == 'mac' && inputs.arch == 'arm64' && runner.arch != 'ARM64')
         shell: bash
         run: node scripts/smoke-cli-archive.ts --archive release-cli/* --expect-version "${{ inputs.version }}"
 
