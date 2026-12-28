@@ -280,7 +280,8 @@ jobs:
       clerk_cli_oauth_client_id: ${{ needs.prepare.outputs.clerk_cli_oauth_client_id }}
       relay_url: ${{ needs.prepare.outputs.relay_url }}
       label: macOS arm64
-      runner: macos-15
+      # Build arm64 on the Intel runner pool; GitHub's arm64 pool is capacity constrained.
+      runner: macos-26-intel
       platform: mac
       target: dmg
       arch: arm64
@@ -305,7 +306,7 @@ jobs:
       clerk_cli_oauth_client_id: ${{ needs.prepare.outputs.clerk_cli_oauth_client_id }}
       relay_url: ${{ needs.prepare.outputs.relay_url }}
       label: macOS x64
-      runner: macos-15-intel
+      runner: macos-26-intel
       platform: mac
       target: dmg
       arch: x64
