@@ -291,7 +291,9 @@ jobs:
 
   desktop_mac_x64:
     name: Desktop macOS x64
-    needs: [prepare, build_bundle]
+    # Run after arm64 so one macOS runner supplies both architectures; the
+    # separate macOS queues are capacity constrained.
+    needs: [prepare, build_bundle, desktop_mac_arm64]
     if: needs.prepare.outputs.exists == 'false'
     uses: ./.github/workflows/release-desktop.yml
     secrets: inherit
