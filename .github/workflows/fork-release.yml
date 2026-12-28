@@ -93,6 +93,7 @@ jobs:
           RELEASE_TAG: ${{ steps.resolve.outputs.release_tag }}
         run: |
           set -euo pipefail
+          main_commit="$(git rev-parse HEAD)"
           git fetch --no-tags https://github.com/pingdotgg/t3code.git \
             "refs/tags/${UPSTREAM_TAG}:refs/tags/upstream-${UPSTREAM_TAG}" \
             "refs/heads/main:refs/remotes/upstream/main"
@@ -105,10 +106,18 @@ jobs:
           git checkout --detach "$release_commit"
           git apply --3way --index "$RUNNER_TEMP/fork.patch"
           node scripts/check-fork-privacy.mjs
-          git commit -m "chore(fork): publish ${UPSTREAM_TAG} with fork privacy and security changes"
-          git tag -f "$RELEASE_TAG" HEAD
+          # Build on fork main's history so the pushed tag does not introduce
+          # workflow files that the Actions token cannot write. The source tree
+          # is the upstream release plus the fork changes; workflows stay those
+          # of fork main.
+          rm -rf .github
+          git checkout "$main_commit" -- .github
+          git add -A
+          tree="$(git write-tree)"
+          release_commit="$(git commit-tree "$tree" -p "$main_commit" -m "chore(fork): publish ${UPSTREAM_TAG} with fork privacy and security changes")"
+          git tag -f "$RELEASE_TAG" "$release_commit"
           git push --force origin "refs/tags/${RELEASE_TAG}"
-          echo "ref=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "ref=$release_commit" >> "$GITHUB_OUTPUT"
 
       - name: Export public client configuration
         id: config
