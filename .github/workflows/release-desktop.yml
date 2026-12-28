@@ -527,7 +527,15 @@ jobs:
           # The executable bundles the server again, so it needs the same stamp
           # as release.yml's JS bundle.
           T3CODE_TELEMETRY_CHANNEL: ${{ github.repository == 'pingdotgg/t3code' && inputs.release_channel || 'dev' }}
-        run: node apps/server/scripts/cli.ts build-exe --verbose ${{ inputs.platform == 'win' && format('--target win-{0}', inputs.arch) || '' }}
+        run: |
+          set -euo pipefail
+          args=(--verbose)
+          if [[ "${{ inputs.platform }}" == "win" ]]; then
+            args+=(--target "win-${{ inputs.arch }}")
+          elif [[ "${{ inputs.platform }}" == "mac" && "${{ inputs.arch }}" == "arm64" && "${{ runner.arch }}" != "ARM64" ]]; then
+            args+=(--target darwin-arm64)
+          fi
+          node apps/server/scripts/cli.ts build-exe "${args[@]}"
 
       - name: Import macOS signing certificate for the CLI archive
         if: inputs.cli_archive && inputs.platform == 'mac'
