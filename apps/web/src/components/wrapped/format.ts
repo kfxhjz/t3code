@@ -51,9 +51,8 @@ export const shortDay = (day: string | number, locale: string) =>
 export const shortMonth = (day: string, locale: string) => date(day, locale, { month: "short" });
 export const longMonth = (day: string, locale: string) => date(day, locale, { month: "long" });
 
-/** "Opus 5.5" is "Opus" and "GPT-6.1 Sol" is "Sol", as people say them. "Grok Build" stays. */
+/** "Opus 5.5" is "Opus" and "GPT-6.1 Sol" is "Sol", as people say them. */
 export function nickname(name: string): string {
-  if (!/\d/u.test(name)) return name;
   const words = name.split(" ").filter((word) => !/\d/u.test(word));
   return words.at(-1) ?? name;
 }

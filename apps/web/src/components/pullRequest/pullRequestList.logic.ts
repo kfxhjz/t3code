@@ -1057,7 +1057,7 @@ export function findProjectForRepository<
   return scoped ?? candidates[0];
 }
 
-import { UNDATED_PULL_REQUEST_UPDATED_AT } from "./pullRequestSnapshotStorage";
+export const UNDATED_PULL_REQUEST_UPDATED_AT = "1970-01-01T00:00:00.000Z";
 
 // The live summary wins; null in it is an explicit clear, absent falls back to the saved snapshot.
 export function linkedPullRequestRowDetails(

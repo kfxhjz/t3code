@@ -15,12 +15,12 @@ const threadRef = (threadId: string) =>
   scopeThreadRef(EnvironmentId.make("env"), ThreadId.make(threadId));
 
 // Node has no DOM; entry only listens on the root's document for focus changes.
-const enterThread = (ref: ReturnType<typeof threadRef>, focusComposer: () => void) =>
+const enterThread = (ref: ReturnType<typeof threadRef>) =>
   restoreFocusOnThreadEnter(ref, {
     root: {
       ownerDocument: Object.assign(new EventTarget(), { activeElement: null }),
     } as unknown as HTMLElement,
-    focusComposer,
+    focusComposer: () => {},
   });
 
 describe("focusTerminal", () => {
@@ -79,17 +79,15 @@ describe("focusTerminal", () => {
     unregisterSecond();
   });
 
-  it("focuses the composer when the drawer is open but the thread has no remembered focus", () => {
+  it("entering a thread with its drawer open focuses the active drawer terminal", () => {
     const ref = threadRef("entered");
     useTerminalUiStateStore.getState().ensureTerminal(ref, "a", { open: true, active: true });
     const focus = vi.fn(() => true);
     const unregister = registerTerminalFocusTarget({ threadRef: ref, terminalId: "a", focus });
 
-    const focusComposer = vi.fn();
-    const leave = enterThread(ref, focusComposer);
+    const leave = enterThread(ref);
 
-    expect(focusComposer).toHaveBeenCalledOnce();
-    expect(focus).not.toHaveBeenCalled();
+    expect(focus).toHaveBeenCalledTimes(1);
     leave();
     unregister();
   });

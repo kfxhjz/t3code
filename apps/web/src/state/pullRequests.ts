@@ -56,12 +56,14 @@ import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 
 import { connectionAtomRuntime } from "../connection/runtime";
 import { appAtomRegistry } from "../rpc/atomRegistry";
-import type { EnvironmentPullRequestStat } from "../components/pullRequest/pullRequestList.logic";
 import {
   UNDATED_PULL_REQUEST_UPDATED_AT,
+  type EnvironmentPullRequestStat,
+} from "../components/pullRequest/pullRequestList.logic";
+import {
   readPullRequestDetailSnapshot,
   writePullRequestDetailSnapshot,
-} from "../components/pullRequest/pullRequestSnapshotStorage";
+} from "../components/pullRequest/pullRequestDetail.logic";
 import { pullRequestChecksState } from "../components/pullRequest/pullRequestPresentation";
 import { useGuideRunStore } from "../components/pullRequest/guide/guideRunStore";
 import { formatEnvironmentQueryError } from "./query";

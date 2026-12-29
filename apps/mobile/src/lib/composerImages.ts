@@ -194,19 +194,6 @@ export async function persistComposerAttachmentFile(
     directory,
     prefix + safeComposerAttachmentName(name).slice(-nameBudget),
   );
-  if (maxBytes !== undefined && uri.startsWith("content:")) {
-    // Android providers may report no size or a wrong one, and copy() would store the whole file.
-    const { requireNativeModule } = await import("expo");
-    const fits = await requireNativeModule<{
-      copyContentWithinLimit(uri: string, target: string, maxBytes: number): Promise<boolean>;
-    }>("T3NativeControls").copyContentWithinLimit(uri, destination.uri, maxBytes);
-    if (!fits) {
-      throw new ComposerFileValidationError({
-        message: fileAttachmentTooLargeMessage(name, maxBytes, m),
-      });
-    }
-    return destination.uri;
-  }
   const source = new File(uri);
   const sourceSize = source.size;
 
@@ -378,11 +365,8 @@ export async function pickComposerFiles(input: {
   const endHandoff = beginForegroundHandoff();
   let result: DocumentPickerResult;
   try {
-    result = await getDocumentAsync({
-      multiple: true,
-      // Android would copy a file of any size here, before the attachment limit applies.
-      copyToCacheDirectory: process.env.EXPO_OS !== "android",
-    });
+    // Import a readable cache copy because FileSystem may not read provider URIs directly.
+    result = await getDocumentAsync({ multiple: true, copyToCacheDirectory: true });
   } catch (cause) {
     return {
       files: [],

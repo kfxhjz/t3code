@@ -55,7 +55,7 @@ export function PullRequestListEmptyState({
   query,
   filtered,
   searching,
-  listErrors,
+  searchErrors,
   hasProjects,
   canLoadMore,
   loadingMore,
@@ -67,7 +67,7 @@ export function PullRequestListEmptyState({
   query: string;
   filtered: boolean;
   searching: boolean;
-  listErrors: ReadonlyArray<{ readonly message: string }>;
+  searchErrors: ReadonlyArray<{ readonly message: string }>;
   hasProjects: boolean;
   canLoadMore: boolean;
   loadingMore: boolean;
@@ -114,26 +114,15 @@ export function PullRequestListEmptyState({
     );
   }
 
-  const listError = listErrors[0];
-  const otherErrorCount = listErrors.length - 1;
-  const errorDetail =
-    listError === undefined || otherErrorCount === 0
-      ? listError?.message
-      : gt`${{ error: listError.message }} ${plural(
-          { count: otherErrorCount },
-          {
-            one: part`${{ count: otherErrorCount }} more project could not be searched.`,
-            other: part`${{ count: otherErrorCount }} more projects could not be searched.`,
-          },
-        )}`;
-
   if (query.length > 0) {
+    const searchError = searchErrors[0];
+    const otherErrorCount = searchErrors.length - 1;
     return (
       <Empty>
         <BranchMark joined={false} />
         <EmptyHeader>
           <EmptyTitle>
-            {listError ? (
+            {searchError ? (
               <T>
                 Could not finish searching for “<Var>{shownQuery}</Var>”
               </T>
@@ -144,7 +133,7 @@ export function PullRequestListEmptyState({
             )}
           </EmptyTitle>
           <EmptyDescription>
-            {listError === undefined ? (
+            {searchError === undefined ? (
               canLoadMore ? (
                 <T>
                   Nothing loaded so far matches it. Load more pull requests to search older ones, or
@@ -156,8 +145,16 @@ export function PullRequestListEmptyState({
                   branch.
                 </T>
               )
+            ) : otherErrorCount === 0 ? (
+              searchError.message
             ) : (
-              errorDetail
+              gt`${{ error: searchError.message }} ${plural(
+                { count: otherErrorCount },
+                {
+                  one: part`${{ count: otherErrorCount }} more project could not be searched.`,
+                  other: part`${{ count: otherErrorCount }} more projects could not be searched.`,
+                },
+              )}`
             )}
           </EmptyDescription>
         </EmptyHeader>
@@ -180,18 +177,11 @@ export function PullRequestListEmptyState({
     <Empty>
       <BranchMark joined={false} />
       <EmptyHeader>
-        <EmptyTitle>
-          {listError
-            ? gt`Could not load pull requests`
-            : filtered
-              ? gt`Nothing under these filters`
-              : gt`No pull requests`}
-        </EmptyTitle>
+        <EmptyTitle>{filtered ? gt`Nothing under these filters` : gt`No pull requests`}</EmptyTitle>
         <EmptyDescription>
-          {errorDetail ??
-            (filtered
-              ? gt`Widen the state, involvement or project filter to see more.`
-              : gt`Pull requests from every project in this workspace appear here.`)}
+          {filtered
+            ? gt`Widen the state, involvement or project filter to see more.`
+            : gt`Pull requests from every project in this workspace appear here.`}
         </EmptyDescription>
       </EmptyHeader>
       <div className="flex flex-wrap justify-center gap-2">

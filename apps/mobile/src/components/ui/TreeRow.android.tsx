@@ -10,7 +10,6 @@ import {
   TREE_PAD_Y,
   TreeRowBody,
   TreeRowControls,
-  TreeRowDeleteMenu,
   TreeRowDisclosure,
 } from "./TreeRow.shared";
 import type { TreeRowProps, TreeRowStop } from "./TreeRow.types";
@@ -25,7 +24,7 @@ export { TREE_TEXT_INSET, TreeBranch } from "./TreeRow.shared";
  * sibling over that slot so TalkBack gets its own focus stop without nesting Pressables.
  */
 export function TreeRow(props: TreeRowProps) {
-  const { onPress, stop, onDelete } = props;
+  const { onPress, stop } = props;
   const { buttonSize } = useAndroidControlSizing();
   const { fontScale } = useWindowDimensions();
   const [headerBandHeight, setHeaderBandHeight] = useState<number | null>(null);
@@ -57,10 +56,6 @@ export function TreeRow(props: TreeRowProps) {
       accessibilityLabel={props.accessibilityLabel}
       accessibilityHint={props.accessibilityHint}
       accessibilityState={props.accessibilityState}
-      accessibilityActions={onDelete ? [{ name: "delete", label: onDelete.label }] : undefined}
-      onAccessibilityAction={(event) => {
-        if (event.nativeEvent.actionName === "delete") onDelete?.onPress();
-      }}
       onPress={onPress}
       className="active:opacity-70"
     >
@@ -77,13 +72,7 @@ export function TreeRow(props: TreeRowProps) {
   );
 
   if (!stop) {
-    return onPress && onDelete ? (
-      <TreeRowDeleteMenu title={props.title} onDelete={onDelete}>
-        {mainRow}
-      </TreeRowDeleteMenu>
-    ) : (
-      mainRow
-    );
+    return mainRow;
   }
 
   const endOffset = TREE_PAD_X + (onPress ? TREE_DISCLOSURE_SIZE : 0);

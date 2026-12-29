@@ -127,20 +127,10 @@ export function failEnvironmentAuthInvalid(
   );
 }
 
-export function failEnvironmentInvalidRequest(
-  reason: EnvironmentRequestInvalidReason,
-  detail?: string,
-) {
+export function failEnvironmentInvalidRequest(reason: EnvironmentRequestInvalidReason) {
   return currentEnvironmentTraceId.pipe(
     Effect.flatMap((traceId) =>
-      Effect.fail(
-        new EnvironmentRequestInvalidError({
-          code: "invalid_request",
-          reason,
-          ...(detail === undefined ? {} : { detail }),
-          traceId,
-        }),
-      ),
+      Effect.fail(new EnvironmentRequestInvalidError({ code: "invalid_request", reason, traceId })),
     ),
   );
 }

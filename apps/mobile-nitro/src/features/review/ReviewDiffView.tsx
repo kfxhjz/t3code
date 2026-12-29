@@ -95,7 +95,6 @@ export interface ReviewDiffHandle {
 
 interface ReviewDiffEvents {
   readonly onVisibleFileChange?: (fileId: string | null) => void;
-  readonly onVisibleRowRange?: (firstRowIndex: number, lastRowIndex: number) => void;
   readonly onToggleFile?: (fileId: string) => void;
   readonly onToggleViewedFile?: (fileId: string) => void;
   readonly onPressLine?: (rowId: string, gesture: "tap" | "longPress") => void;
@@ -206,10 +205,9 @@ export function ReviewDiffView(
     );
     native.setOnPressNotice((_rowId, fileId) => events.current.onPressNotice?.(fileId));
     native.setOnToggleComment((commentId) => events.current.onToggleComment?.(commentId));
-    native.setOnVisibleRowRange((firstRowIndex, lastRowIndex) => {
-      highlightingEvents.current.updateVisibleRange({ firstRowIndex, lastRowIndex });
-      events.current.onVisibleRowRange?.(firstRowIndex, lastRowIndex);
-    });
+    native.setOnVisibleRowRange((firstRowIndex, lastRowIndex) =>
+      highlightingEvents.current.updateVisibleRange({ firstRowIndex, lastRowIndex }),
+    );
     native.setOnDebug((message, error) => console.error(`[review-diff] ${message}`, error));
     return () => {
       setView(null);

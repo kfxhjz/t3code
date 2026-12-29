@@ -1,4 +1,3 @@
-import { nextCodeFence } from "@t3tools/shared/composerCodeFence";
 import { splitPromptIntoComposerSegments } from "./mentions.ts";
 
 export interface ComposerListEdit {
@@ -351,26 +350,21 @@ export function listContinuationForEnter(value: string, cursor: number): Compose
     }
     return { start: line.start, end, replacement, cursorAfter };
   }
+  const insertion = `\n${nextMarkerText(parsed.marker)}`;
+  const cursorAfter = cursor + insertion.length;
   const { marker } = parsed;
-  const tick = cursor === markerEnd ? /\[[xX]\]\s*$/.exec(value.slice(line.start, cursor)) : null;
-  const start = tick ? line.start + tick.index : cursor;
-  // Splitting before a ticked task's text adds the new item above it, so the tick moves down.
-  const insertion = tick
-    ? `${tick[0].replace(/x/i, " ")}\n${nextMarkerText(marker).replace("[ ]", tick[0].trimEnd())}`
-    : `\n${nextMarkerText(marker)}`;
-  const cursorAfter = start + insertion.length;
   if (marker.kind === "ordered") {
     const renumbered = renumberFollowingItems(value, line.end, marker, tokens);
     if (renumbered) {
       return {
-        start,
+        start: cursor,
         end: renumbered.end,
         replacement: insertion + value.slice(cursor, line.end) + renumbered.text,
         cursorAfter,
       };
     }
   }
-  return { start, end: cursor, replacement: insertion, cursorAfter };
+  return { start: cursor, end: cursor, replacement: insertion, cursorAfter };
 }
 
 function isValidRange(value: string, start: number, end: number): boolean {
@@ -409,8 +403,6 @@ function editSelectedLines(
   let endFromLineEnd = 0;
   let endAtLineStart = false;
   let lastSelected = 0;
-  let fence: string | undefined;
-  let tokenIndex = 0;
   const originalStarts: number[] = [];
   for (let lineStart = 0, index = 0; lineStart <= value.length; index += 1) {
     originalStarts.push(lineStart);
@@ -421,18 +413,12 @@ function editSelectedLines(
       endFromLineEnd = lineEnd - end;
       endAtLineStart = end === lineStart;
     }
-    // Newlines inside a chip cannot start a fence or list item.
-    while (tokens[tokenIndex] && tokens[tokenIndex]!.end <= lineStart) tokenIndex += 1;
-    const token = tokens[tokenIndex];
-    const line = token && token.start < lineStart ? "" : value.slice(lineStart, lineEnd);
-    // The selection can start inside a block whose opening fence is above it.
-    fence = nextCodeFence(line, fence);
     // A selection ending at the start of a line does not select that line.
     if (lineEnd >= start && lineStart < end) {
       lastSelected = index;
-      const parsed = fence ? null : parseListMarker(line);
+      const parsed = parseListMarker(value.slice(lineStart, lineEnd));
       if (parsed && (parsed.marker.indent || parsed.marker.kind === "ordered")) flatBullets = false;
-      if (!parsed) {
+      if (!parsed || isInsideInlineToken(tokens, lineStart)) {
         open.length = 0;
       } else {
         const width = indentWidth(parsed.marker.indent);

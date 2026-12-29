@@ -86,15 +86,14 @@ export function shouldShowComposerContextStrip(input: {
   isDraftHeroState: boolean;
   persistInActiveThreads: boolean;
   hasActiveProject: boolean;
-  workspaceModesOffered: boolean;
+  isGitRepo: boolean;
   showEnvironmentIndicator: boolean;
 }): boolean {
   // A new thread always shows the strip, since it names the permissions the first send uses.
   return (
     input.hasActiveProject &&
     (input.isDraftHeroState ||
-      (input.persistInActiveThreads &&
-        (input.workspaceModesOffered || input.showEnvironmentIndicator)))
+      (input.persistInActiveThreads && (input.isGitRepo || input.showEnvironmentIndicator)))
   );
 }
 

@@ -74,8 +74,6 @@ export function AppSignInRow(props: {
           onPress: () => openUrl(prompt.verificationUri),
         },
       ],
-      // Android Back would otherwise press Cancel and end the sign-in on the server.
-      { cancelable: false },
     );
   };
 

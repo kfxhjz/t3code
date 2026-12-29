@@ -41,10 +41,6 @@ import {
   parseKeybindingWhenExpression,
 } from "@t3tools/shared/keybindings";
 import {
-  omitUnsetWhenConditions,
-  unsetWhenCondition,
-} from "@t3tools/client-runtime/keybinding-when";
-import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
@@ -309,10 +305,12 @@ function WhenVariableSelect({
   onChange: (value: string) => void;
 }) {
   const gt = useGT();
-  const options = value === "" || variables.includes(value) ? variables : [value, ...variables];
+  const selected = variables.find((option) => option === value);
+  const options =
+    selected || variables.some((option) => option === value) ? variables : [value, ...variables];
 
   return (
-    <Select value={value || null} onValueChange={(nextValue) => nextValue && onChange(nextValue)}>
+    <Select value={value} onValueChange={(nextValue) => nextValue && onChange(nextValue)}>
       <SelectTrigger size="compact" className="min-w-0 flex-1">
         <SelectValue placeholder={gt`Condition`} />
         {unknownIdentifiers && unknownIdentifiers.length > 0 ? (
@@ -379,21 +377,16 @@ function WhenExpressionNodeEditor({
   const condition = conditionParts(node);
 
   if (condition) {
-    const unknownIdentifiers =
-      condition.identifier === "" || isKnownWhenVariable(condition.identifier)
-        ? []
-        : [condition.identifier];
+    const unknownIdentifiers = isKnownWhenVariable(condition.identifier)
+      ? []
+      : [condition.identifier];
 
     return (
       <div className="flex items-center gap-2 rounded-md border border-border/70 bg-background/60 px-2 py-2">
         <Toggle
           pressed={condition.negated}
           onPressedChange={(pressed) => onChange(setConditionNegated(node, pressed))}
-          aria-label={
-            condition.identifier
-              ? gt`Negate ${{ condition: condition.identifier }}`
-              : gt`Negate condition`
-          }
+          aria-label={gt`Negate ${{ condition: condition.identifier }}`}
           variant="outline"
           size="compact"
           className="min-w-10"
@@ -504,7 +497,7 @@ function WhenExpressionNodeEditor({
   };
 
   const addCondition = () => {
-    const nextNode = buildWhenExpressionGroup([...children, unsetWhenCondition()], operator);
+    const nextNode = buildWhenExpressionGroup([...children, defaultWhenCondition()], operator);
     if (nextNode) onChange(nextNode);
   };
 
@@ -600,7 +593,7 @@ function WhenExpressionBuilder({
 }) {
   const gt = useGT();
   const m = useMessages();
-  const expression = whenAstToExpression(omitUnsetWhenConditions(value));
+  const expression = whenAstToExpression(value);
   const [expressionDraft, setExpressionDraft] = useState(expression);
   const parseResult = parseWhenExpressionDraft(expressionDraft, m);
   const parseError = parseResult.ok ? null : parseResult.message;
@@ -617,17 +610,17 @@ function WhenExpressionBuilder({
   };
 
   const updateExpressionValue = (nextValue: KeybindingWhenNode | undefined) => {
-    setExpressionDraft(whenAstToExpression(omitUnsetWhenConditions(nextValue)));
+    setExpressionDraft(whenAstToExpression(nextValue));
     onValidityChange?.(true);
     onChange(nextValue);
   };
 
   const addRootCondition = () => {
     if (!value) {
-      updateExpressionValue(unsetWhenCondition());
+      updateExpressionValue(defaultWhenCondition());
       return;
     }
-    updateExpressionValue({ type: "and", left: value, right: unsetWhenCondition() });
+    updateExpressionValue({ type: "and", left: value, right: defaultWhenCondition() });
   };
 
   const addRootGroup = () => {
@@ -781,7 +774,7 @@ function useKeybindingRowEditor({
   const [draft, setDraft] = useReducer(keybindingRowDraftReducer, row, createKeybindingRowDraft);
   const pillRef = useRef<HTMLButtonElement>(null);
   const { keyDraft, whenDraft, isRecording, isWhenDraftValid } = draft;
-  const whenDraftExpression = whenAstToExpression(omitUnsetWhenConditions(whenDraft));
+  const whenDraftExpression = whenAstToExpression(whenDraft);
   const isDirty = keyDraft !== row.key || whenDraftExpression !== row.when;
   const conflictLabels = keybindingConflictLabels(
     allRows,
@@ -1179,7 +1172,7 @@ function useNewKeybindingDraft({
     isWhenDraftValid: true,
   });
   const { keyDraft, whenDraft, isRecording, isWhenDraftValid } = draft;
-  const whenDraftExpression = whenAstToExpression(omitUnsetWhenConditions(whenDraft));
+  const whenDraftExpression = whenAstToExpression(whenDraft);
   const conflictLabels = keybindingConflictLabels(
     allRows,
     {

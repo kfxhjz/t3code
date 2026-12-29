@@ -12,35 +12,14 @@ import { readPreparedConnection } from "../state/session";
 import { canCapturePlayback, playbackLevels } from "./playbackLevels";
 import { runEnvironmentSpeech } from "./runEnvironmentSpeech";
 
-// Chromium starts loading the voices when they are first asked for, and returns none until then.
-// A computer without voices never reports any, so the wait is bounded.
-async function loadSystemVoices() {
-  if (speechSynthesis.getVoices().length > 0) return;
-  await new Promise<void>((resolve) => {
-    const finish = () => {
-      clearTimeout(timer);
-      speechSynthesis.removeEventListener("voiceschanged", check);
-      resolve();
-    };
-    const check = () => {
-      if (speechSynthesis.getVoices().length > 0) finish();
-    };
-    const timer = setTimeout(finish, 2_000);
-    speechSynthesis.addEventListener("voiceschanged", check);
-  });
-}
-
-async function systemPlayback(
+function systemPlayback(
   text: string,
   voice: string,
   speed: number,
   language: string,
-  signal: AbortSignal,
-): Promise<SpeechPlayback> {
+): SpeechPlayback {
   if (!("speechSynthesis" in window))
     throw new Error("System voices are not available in this browser.");
-  if (voice) await loadSystemVoices();
-  signal.throwIfAborted();
   const systemVoice = speechSynthesis.getVoices().find((entry) => entry.voiceURI === voice) ?? null;
   // Chrome drops the events of an utterance nothing refers to.
   const utterances: SpeechSynthesisUtterance[] = [];
@@ -110,7 +89,7 @@ function primeAudio() {
 export const readAloudController = createReadAloudController(
   async (text, settings, signal, from) => {
     if (settings.provider === "system")
-      return systemPlayback(text, settings.voice, settings.speed, settings.language, signal);
+      return systemPlayback(text, settings.voice, settings.speed, settings.language);
     const speech = await environmentReadAloud.start(text, settings, signal, from);
     signal.throwIfAborted();
     const audio = (speechAudio ??= new Audio());

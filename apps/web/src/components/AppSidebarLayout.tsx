@@ -29,7 +29,6 @@ import { isEditableFocused } from "../lib/editableFocus";
 import { isPreviewFocused } from "../lib/previewFocus";
 import { isTerminalFocused } from "../lib/terminalFocus";
 import { isModelPickerOpen } from "../modelPickerVisibility";
-import { navigateHistory } from "../navigationHistory";
 import { isRightPanelOpen, selectActiveRightPanel, useRightPanelStore } from "../rightPanelStore";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
 import { cn, isMacPlatform } from "../lib/utils";
@@ -162,12 +161,12 @@ function registerNavigationHistoryCommands(router: AnyRouter): () => void {
       "navigation.back": (event) => {
         event.preventDefault();
         event.stopPropagation();
-        navigateHistory("back");
+        window.history.back();
       },
       "navigation.forward": (event) => {
         event.preventDefault();
         event.stopPropagation();
-        navigateHistory("forward");
+        window.history.forward();
       },
     },
     {
@@ -221,7 +220,7 @@ function registerPullRequestsEscapeCommand(router: AnyRouter): () => void {
         const activeElement = document.activeElement;
         if (activeElement instanceof HTMLElement) activeElement.blur();
         if (router.state.location.state.__TSR_index !== 0) {
-          navigateHistory("back");
+          window.history.back();
           return;
         }
         void router.navigate({ to: "/" });
@@ -435,6 +434,7 @@ export function AppSidebarLayout({
   showSidebar?: boolean;
 }) {
   const gt = useGT();
+  const sidebarArea = workspaceAreaProps("sidebar", 0, gt`Threads`);
   const [sidebarRouteReveal] = useState<SidebarRouteReveal>(() => ({
     observedKey: null,
     pendingKey: null,
@@ -479,9 +479,6 @@ export function AppSidebarLayout({
     "--panel-animation-duration": `${panelAnimationDurationMs}ms`,
     ...windowControlsInsetStyle,
   } as CSSProperties;
-  const threadsLabel = gt`Threads`;
-  const sidebarArea = workspaceAreaProps("sidebar", 0, threadsLabel);
-  const threadSidebar = <ThreadSidebar routeReveal={sidebarRouteReveal} />;
 
   return (
     <PanelAnimationSuppressionProvider value={panelAnimationsSuppressed}>
@@ -501,7 +498,7 @@ export function AppSidebarLayout({
               data-app-sidebar=""
               {...sidebarArea}
               role="navigation"
-              aria-label={threadsLabel}
+              aria-label={gt`Threads`}
               resizable={{
                 collapseOnResize: true,
                 maxWidth: sidebarMaximumWidth,
@@ -514,7 +511,7 @@ export function AppSidebarLayout({
               }}
               style={windowControlsInsetStyle}
             >
-              {threadSidebar}
+              <ThreadSidebar routeReveal={sidebarRouteReveal} />
               <SidebarRail onDoubleClick={resetSidebarWidth} />
             </Sidebar>
           </>

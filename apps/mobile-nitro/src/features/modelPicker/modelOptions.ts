@@ -1,9 +1,5 @@
 import { resolveModelShortName } from "@t3tools/client-runtime/provider-clients";
-import {
-  createProviderInstanceBadgeResolver,
-  type ProviderInstanceBadge,
-  resolveProviderInstanceDisplayName,
-} from "@t3tools/client-runtime/state/provider-instance-display";
+import { resolveProviderInstanceDisplayName } from "@t3tools/client-runtime/state/provider-instance-display";
 import type { ProjectId } from "@t3tools/contracts/baseSchemas";
 import { isManagedDriverAllowed } from "@t3tools/contracts/managedPolicy";
 import type { ModelCapabilities, ProviderOptionSelection } from "@t3tools/contracts/model";
@@ -21,7 +17,6 @@ export type ModelOption = {
   readonly providerKey: string;
   readonly providerLabel: string;
   readonly providerIconUrl: string | null;
-  readonly providerBadge: ProviderInstanceBadge | undefined;
   readonly driver: string;
   readonly isDefault: boolean;
   readonly isLegacy: boolean;
@@ -36,7 +31,6 @@ export type ProviderGroup = {
   readonly providerKey: string;
   readonly providerLabel: string;
   readonly providerIconUrl: string | null;
-  readonly providerBadge: ProviderInstanceBadge | undefined;
   readonly driver: string;
   readonly models: ReadonlyArray<ModelOption>;
 };
@@ -134,7 +128,6 @@ function computeModelOptions(
     provider.auth.status !== "unauthenticated" &&
     !(provider.driver === "antigravity" && provider.availability === "unavailable");
 
-  const providerBadgeFor = createProviderInstanceBadgeResolver(config);
   for (const provider of config?.providers ?? []) {
     if (!usable(provider)) continue;
     const providerLabel = resolveProviderInstanceDisplayName({
@@ -142,7 +135,6 @@ function computeModelOptions(
       driver: provider.driver,
       displayName: provider.displayName,
     });
-    const providerBadge = providerBadgeFor(provider.instanceId);
     const preferences = config?.settings?.providerModelPreferences?.[provider.instanceId];
     const hidden = new Set(preferences?.hiddenModels ?? []);
     const order = new Map((preferences?.modelOrder ?? []).map((slug, index) => [slug, index]));
@@ -169,7 +161,6 @@ function computeModelOptions(
         providerKey: provider.instanceId,
         providerLabel,
         providerIconUrl: provider.iconUrl ?? null,
-        providerBadge,
         driver: provider.driver,
         isDefault: model.isDefault === true,
         isLegacy: model.isLegacy === true,
@@ -194,7 +185,6 @@ export function groupByProvider(options: ReadonlyArray<ModelOption>): ReadonlyAr
         providerKey: option.providerKey,
         providerLabel: option.providerLabel,
         providerIconUrl: option.providerIconUrl,
-        providerBadge: option.providerBadge,
         driver: option.driver,
         models: [option],
       });

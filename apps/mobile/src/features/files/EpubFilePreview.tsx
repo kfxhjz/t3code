@@ -3,11 +3,7 @@ import { useGT } from "gt-react-native";
 import { useState } from "react";
 import { View } from "react-native";
 import { WebView } from "react-native-webview";
-import {
-  useContentBottomInset,
-  useContentTopInset,
-  useUnadjustedBottomInset,
-} from "../../components/ui/useBarInset";
+import { useContentBottomInset, useContentTopInset } from "../../components/ui/useBarInset";
 import { tryOpenWebLink } from "../../lib/openExternalUrl";
 import { useCutWebViewLoad } from "../../lib/useCutWebViewLoad";
 import { FilePreviewLoading, FilePreviewNotice } from "./FilePreviewFeedback";
@@ -20,7 +16,7 @@ export function EpubFilePreview(props: {
 }) {
   const gt = useGT();
   const header = useContentTopInset();
-  const bottom = useContentBottomInset() + useUnadjustedBottomInset();
+  const bottom = useContentBottomInset();
   const url = props.uri ? epubPreviewUrl(props.uri, props.name) : null;
   const [failed, setFailed] = useState(false);
   const handleLoadError = () => {

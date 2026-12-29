@@ -149,8 +149,6 @@ interface RenderablePatchOptions {
   ignoreWhitespace?: boolean;
   /** Compact Pierre source offsets for partial-patch rows; retain collapsedBefore for separators. */
   compactPartialHunkOffsets?: boolean;
-  /** Query result the patch came from. A patch too large for the shared cache is kept with it. */
-  source?: object | null | undefined;
 }
 
 // Only what `git diff -w` ignores: Unicode spaces and the byte-order mark are real changes.
@@ -158,15 +156,13 @@ export const GIT_IGNORED_WHITESPACE = /[ \t\r\n]/g;
 
 // A diff costs lines times edits, so a rewritten file would freeze the app. A line that only one
 // side has never matches: leaving those lines out and putting them back gives the same rows.
-// Context lines are always shared, so when no other line is, there is nothing to hide.
-function diffStrippedText(oldText: string, newText: string, contextLines: number) {
+function diffStrippedText(oldText: string, newText: string) {
   const oldLines = oldText.split("\n").slice(0, -1);
   const newLines = newText.split("\n").slice(0, -1);
   const inOld = new Set(oldLines);
   const inNew = new Set(newLines);
   const oldShared = [...oldLines.keys()].filter((index) => inNew.has(oldLines[index]!));
   const newShared = [...newLines.keys()].filter((index) => inOld.has(newLines[index]!));
-  if (oldShared.length === contextLines && newShared.length === contextLines) return null;
   const shared = parseDiffFromFile(
     { name: "a", contents: oldShared.map((index) => `${oldLines[index]}\n`).join("") },
     { name: "b", contents: newShared.map((index) => `${newLines[index]}\n`).join("") },
@@ -200,13 +196,14 @@ function hideWhitespaceChanges(file: FileDiffMetadata): FileDiffMetadata {
   let splitDelta = 0;
   let unifiedDelta = 0;
   const hunks = file.hunks.map((hunk) => {
-    const moved = {
-      ...hunk,
-      splitLineStart: hunk.splitLineStart + splitDelta,
-      unifiedLineStart: hunk.unifiedLineStart + unifiedDelta,
-    };
     // Re-diffing a one-sided hunk hides nothing but can move changed lines onto repeated context.
-    if (hunk.additionLines === 0 || hunk.deletionLines === 0) return moved;
+    if (hunk.additionLines === 0 || hunk.deletionLines === 0) {
+      return {
+        ...hunk,
+        splitLineStart: hunk.splitLineStart + splitDelta,
+        unifiedLineStart: hunk.unifiedLineStart + unifiedDelta,
+      };
+    }
     const oldContents = file.deletionLines
       .slice(hunk.deletionLineIndex, hunk.deletionLineIndex + hunk.deletionCount)
       .map((line) => `${line.replace(GIT_IGNORED_WHITESPACE, "")}\n`)
@@ -216,12 +213,9 @@ function hideWhitespaceChanges(file: FileDiffMetadata): FileDiffMetadata {
       .map((line) => `${line.replace(GIT_IGNORED_WHITESPACE, "")}\n`)
       .join("");
     const filtered =
-      oldContents === newContents
-        ? undefined
-        : diffStrippedText(oldContents, newContents, hunk.deletionCount - hunk.deletionLines);
-    if (filtered === null) return moved;
+      oldContents === newContents ? undefined : diffStrippedText(oldContents, newContents);
     const next = {
-      ...moved,
+      ...hunk,
       additionLines: filtered?.additionLines ?? 0,
       deletionLines: filtered?.deletionLines ?? 0,
       hunkContent: filtered
@@ -238,6 +232,8 @@ function hideWhitespaceChanges(file: FileDiffMetadata): FileDiffMetadata {
               deletionLineIndex: hunk.deletionLineIndex,
             },
           ],
+      splitLineStart: hunk.splitLineStart + splitDelta,
+      unifiedLineStart: hunk.unifiedLineStart + unifiedDelta,
       splitLineCount: filtered?.splitLineCount ?? hunk.additionCount,
       unifiedLineCount: filtered?.unifiedLineCount ?? hunk.additionCount,
     };
@@ -294,8 +290,6 @@ interface CachedRenderablePatch {
 }
 
 const renderablePatchCache: CachedRenderablePatch[] = [];
-// Parsing one of these takes tens to hundreds of ms, far too long to repeat on each render.
-const largePatchesBySource = new WeakMap<object, Map<string, CachedRenderablePatch>>();
 let renderablePatchCacheBytes = 0;
 
 interface FileDiffEntryMeta {
@@ -348,28 +342,8 @@ function lookupCachedRenderablePatch(
   return null;
 }
 
-const largePatchKey = (
-  entry: Pick<
-    CachedRenderablePatch,
-    "cacheScope" | "ignoreWhitespace" | "compactPartialHunkOffsets"
-  >,
-) => `${entry.ignoreWhitespace}:${entry.compactPartialHunkOffsets}:${entry.cacheScope}`;
-
-function storeCachedRenderablePatch(
-  entry: CachedRenderablePatch,
-  source: object | null | undefined,
-): boolean {
-  if (entry.bytes > RENDERABLE_PATCH_CACHE_MAX_ENTRY_BYTES) {
-    if (!source) return false;
-    let patches = largePatchesBySource.get(source);
-    if (patches === undefined) {
-      patches = new Map();
-      largePatchesBySource.set(source, patches);
-    }
-    patches.set(largePatchKey(entry), entry);
-    for (const file of entry.result.files) cachedTemplateByHunks.set(file.hunks, file);
-    return true;
-  }
+function storeCachedRenderablePatch(entry: CachedRenderablePatch): boolean {
+  if (entry.bytes > RENDERABLE_PATCH_CACHE_MAX_ENTRY_BYTES) return false;
   while (
     renderablePatchCache.length > 0 &&
     (renderablePatchCache.length >= RENDERABLE_PATCH_CACHE_MAX_ENTRIES ||
@@ -398,14 +372,6 @@ export function getRenderablePatch(
   const compactPartial = options.compactPartialHunkOffsets === true;
   const cached = lookupCachedRenderablePatch(patch, cacheScope, ignoreWhitespace, compactPartial);
   if (cached !== null) return cached;
-  const large =
-    options.source &&
-    largePatchesBySource
-      .get(options.source)
-      ?.get(
-        largePatchKey({ cacheScope, ignoreWhitespace, compactPartialHunkOffsets: compactPartial }),
-      );
-  if (large && large.patch === patch) return cloneCachedRenderablePatch(large.result);
 
   if (!patch.trim()) return null;
 
@@ -425,17 +391,14 @@ export function getRenderablePatch(
         sourceFiles,
       };
       // Only "files" results are cached; "raw" fallbacks carry locale-dependent strings from `resolve`.
-      const stored = storeCachedRenderablePatch(
-        {
-          patch,
-          cacheScope,
-          ignoreWhitespace,
-          compactPartialHunkOffsets: compactPartial,
-          result,
-          bytes: patch.length * 2,
-        },
-        options.source,
-      );
+      const stored = storeCachedRenderablePatch({
+        patch,
+        cacheScope,
+        ignoreWhitespace,
+        compactPartialHunkOffsets: compactPartial,
+        result,
+        bytes: patch.length * 2,
+      });
       return stored ? cloneCachedRenderablePatch(result) : result;
     }
 

@@ -1,6 +1,4 @@
-import { fileAttachmentTooLargeMessage } from "@t3tools/client-runtime/state/attachments";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import { PROVIDER_SEND_TURN_MAX_FILE_BYTES } from "@t3tools/contracts/chatAttachment";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { msg } from "gt-i18n";
 
@@ -57,17 +55,11 @@ async function applyShareToTarget(
     const merged = mergeSharedText(readComposerDraft(key).text, share.text);
     queueComposerDraft(target, merged, "append");
   }
-  const imported = await addSharedAttachmentFiles({
+  const { warnings } = await addSharedAttachmentFiles({
     key,
     environmentId: target.environmentId,
     fileURLs: share.fileURLs,
   });
-  const warnings = [
-    ...share.oversizedNames.map((name) =>
-      fileAttachmentTooLargeMessage(name, PROVIDER_SEND_TURN_MAX_FILE_BYTES, m),
-    ),
-    ...imported.warnings,
-  ];
   if (warnings.length > 0) {
     void showAlert(m(msg("Some shared content was skipped")), warnings.join("\n"));
   }

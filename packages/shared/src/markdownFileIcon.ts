@@ -253,8 +253,6 @@ const FILE_ICON_BY_EXTENSION: Readonly<Record<string, MarkdownFileIcon>> = {
   graphql: "graphql",
   gz: "zip",
   h: "c",
-  heic: "image",
-  heif: "image",
   hh: "cpp",
   hpp: "cpp",
   hxx: "cpp",

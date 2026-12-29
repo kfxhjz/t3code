@@ -27,7 +27,6 @@ import {
   toolDefinitionEdit,
   toolDefinitions,
   toolRemoval,
-  toolRemovalClearsRow,
   toolRemovalCopy,
   type ToolRow,
   type ToolsEnvironment,
@@ -151,9 +150,6 @@ function ServerPage(props: {
       confirmTitle: mNow(msg("Remove")),
       destructive: true,
     });
-  const closeIfCleared = (removed: ReadonlyArray<ToolCell>) => {
-    if (toolRemovalClearsRow(row, removed) && navigation.isFocused()) navigation.goBack();
-  };
   const perform = async (action: ToolAction, cell: ToolCell) => {
     const { environment } = cell;
     const { environmentId } = environment;
@@ -161,13 +157,7 @@ function ServerPage(props: {
     if (isToolWriteAction(action)) {
       if (action === "remove" && !(await confirmRemoval([cell], []))) return;
       await whileBusy([environment], () =>
-        runToolWrite(
-          [environment],
-          () => writeToolAction(action, row, [cell], toolCommands),
-          () => {
-            if (action === "remove") closeIfCleared([cell]);
-          },
-        ),
+        runToolWrite([environment], () => writeToolAction(action, row, [cell], toolCommands)),
       );
       return;
     }
@@ -247,7 +237,11 @@ function ServerPage(props: {
             removal.cells.filter((cell) => left.includes(cell.environment)),
             toolCommands,
           ),
-        () => closeIfCleared(removal.cells),
+        () => {
+          if (removal.clearsRow && navigation.isFocused()) {
+            navigation.goBack();
+          }
+        },
       ),
     );
   };

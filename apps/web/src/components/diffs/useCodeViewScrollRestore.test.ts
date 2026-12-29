@@ -18,8 +18,7 @@ function renderedFile(topLineNumber: number) {
     id: "notes.txt",
     element: {
       getBoundingClientRect: () => rect(-500, 2000),
-      // The menu that switches the diff still covers it when the viewer detaches.
-      shadowRoot: { elementsFromPoint: () => [{ closest: () => null }, { closest: () => row }] },
+      shadowRoot: { elementFromPoint: () => ({ closest: () => row }) },
     } as unknown as HTMLElement,
   };
 }
@@ -48,7 +47,10 @@ function splitViewer(hits: Partial<Record<number, ReturnType<typeof splitRow>>>)
         element: {
           getBoundingClientRect: () => rect(-500, 2000),
           shadowRoot: {
-            elementsFromPoint: (x: number) => [{ closest: () => hits[x] ?? null }],
+            elementFromPoint: (x: number) => {
+              const row = hits[x];
+              return row ? { closest: () => row } : { closest: () => null };
+            },
           },
         } as unknown as HTMLElement,
       },
@@ -134,7 +136,7 @@ describe("createCodeViewScrollRestore", () => {
     const left = mount("line-scope", first);
     first.instance.scrollTop = 644;
     left.onScroll(644, first.instance);
-    left.attach(null);
+    left.leave();
 
     const again = viewer(10_160);
     mount("line-scope", again);
@@ -147,7 +149,7 @@ describe("createCodeViewScrollRestore", () => {
     const first = splitViewer({ 450: splitRow(24, "change-addition", "additions") });
     const left = mount("split-add", first);
     left.onScroll(644, first.instance);
-    left.attach(null);
+    left.leave();
 
     const again = viewer(10_160);
     mount("split-add", again);
@@ -160,7 +162,7 @@ describe("createCodeViewScrollRestore", () => {
     const first = splitViewer({ 150: splitRow(9, "context", "deletions") });
     const left = mount("split-ctx-del", first);
     left.onScroll(644, first.instance);
-    left.attach(null);
+    left.leave();
 
     const again = viewer(10_160);
     mount("split-ctx-del", again);

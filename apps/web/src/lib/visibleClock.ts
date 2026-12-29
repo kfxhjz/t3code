@@ -1,8 +1,20 @@
 import type { ClockStore } from "@t3tools/client-runtime/clock";
 
-import { isWindowInView, subscribeWindowInView } from "./documentActivity";
-
 const cache = new WeakMap<ClockStore<unknown>, WeakMap<Window, ClockStore<unknown>>>();
+
+// Desktop keeps this page unthrottled while a thread pop-out is open, and an unthrottled
+// page reads as visible even when its window is minimized or hidden.
+let desktopWindowHidden = false;
+const desktopWindowHiddenListeners = new Set<() => void>();
+if (typeof window !== "undefined") {
+  const onHiddenChange = window.desktopBridge?.onWindowHiddenStateChange;
+  if (typeof onHiddenChange === "function") {
+    onHiddenChange((hidden) => {
+      desktopWindowHidden = hidden;
+      for (const listener of desktopWindowHiddenListeners) listener();
+    });
+  }
+}
 
 /**
  * `clock`, subscribed only while `view`'s document is visible. Browsers only
@@ -21,7 +33,9 @@ export function visibleClock<A>(clock: ClockStore<A>, view: Window): ClockStore<
   const store: ClockStore<A> = {
     getSnapshot: clock.getSnapshot,
     subscribe: (listener) => {
-      const visible = () => isWindowInView(view);
+      const visible = () =>
+        view.document.visibilityState === "visible" &&
+        !(desktopWindowHidden && typeof window !== "undefined" && view === window);
       let stop = visible() ? clock.subscribe(listener) : undefined;
       const sync = () => {
         if (visible() && stop === undefined) {
@@ -32,9 +46,11 @@ export function visibleClock<A>(clock: ClockStore<A>, view: Window): ClockStore<
           stop = undefined;
         }
       };
-      const unsubscribe = subscribeWindowInView(sync, view);
+      view.document.addEventListener("visibilitychange", sync);
+      desktopWindowHiddenListeners.add(sync);
       return () => {
-        unsubscribe();
+        view.document.removeEventListener("visibilitychange", sync);
+        desktopWindowHiddenListeners.delete(sync);
         stop?.();
       };
     },

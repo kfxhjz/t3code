@@ -25,16 +25,13 @@ const withTerminals = <A, E>(use: (terminals: AcpClientTerminals) => Effect.Effe
   }).pipe(Effect.provide(NodeServices.layer));
 
 describe("AcpClientTerminals", () => {
-  it.live("sends EOF to the command and reports its output and exit status", () =>
+  it.live("runs a command, buffers output, and reports the exit status", () =>
     withTerminals((terminals) =>
       Effect.gen(function* () {
         const created = yield* terminals.create({
           sessionId: "session",
           command: process.execPath,
-          args: [
-            "-e",
-            "process.stdin.on('end', () => { console.log('hello from acp'); process.exitCode = 3; }).resume();",
-          ],
+          args: ["-e", "console.log('hello from acp'); process.exit(3);"],
         });
 
         const exit = yield* terminals.waitForExit({

@@ -66,7 +66,7 @@ export function GuestHtmlRender({
       if (frame === null || event.source !== frame.contentWindow) return;
       const height = readHtmlRenderContentHeight(event.data);
       if (height !== undefined) {
-        followHeight(height, frame.clientWidth, setContentHeight);
+        setContentHeight(followHeight(height, event.timeStamp));
         return;
       }
       // Only while the reader is using this frame, so a page cannot open links on its own.

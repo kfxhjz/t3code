@@ -5,7 +5,6 @@ import { preloadChunk, trackRequiredChunkLoad } from "./chunkReloadGuard";
 // state instead. The browser deduplicates imports, and a failed preload stays retryable.
 export function lazyPanel<Props extends object>(
   load: () => Promise<{ default: FunctionComponent<Props> }>,
-  fallback: ReactNode = null,
 ) {
   type Module = Awaited<ReturnType<typeof load>>;
   let loaded: Module | undefined;
@@ -28,7 +27,7 @@ export function lazyPanel<Props extends object>(
 
   function Panel(props: Props) {
     const Component = usePanel();
-    return Component ? <Component {...props} /> : fallback;
+    return Component ? <Component {...props} /> : null;
   }
 
   function Ready({ children }: { children: ReactNode }) {

@@ -590,7 +590,7 @@ function ProjectDetail({
                 }
               />
               <SettingsRow
-                title={gt({ context: "verb, archives a project" })`Archive`}
+                title={gt`Archive`}
                 description={
                   group.archived
                     ? gt`Hidden from project pickers. Threads and files are kept.`

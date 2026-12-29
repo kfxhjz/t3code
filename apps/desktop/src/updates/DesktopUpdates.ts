@@ -22,8 +22,6 @@ import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import * as ChildProcess from "effect/process/ChildProcess";
-import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
@@ -114,11 +112,6 @@ const DesktopUpdateInstallRecord = Schema.fromJsonString(
 );
 const decodeInstallRecord = Schema.decodeUnknownEffect(DesktopUpdateInstallRecord);
 const encodeInstallRecord = Schema.encodeEffect(DesktopUpdateInstallRecord);
-
-// Squirrel.Mac's staged install request. Its other fields must survive the rewrite.
-const SquirrelInstallState = Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown));
-const decodeSquirrelInstallState = Schema.decodeUnknownEffect(SquirrelInstallState);
-const encodeSquirrelInstallState = Schema.encodeEffect(SquirrelInstallState);
 
 // A null retry time means both attempts were used. Only an explicit retry can try again.
 const DownloadAttempts = Schema.fromJsonString(
@@ -382,47 +375,13 @@ function shouldBroadcastDownloadProgress(
   return nextStep !== previousStep || nextPercent === 100;
 }
 
-// Distribution packages can unpack a .deb with its package-type marker intact.
-// Ask dpkg about the running binary before enabling update checks or downloads.
-const dpkgOwnsExecutable = Effect.fn("desktop.updates.dpkgOwnsExecutable")(
-  function* () {
-    const fileSystem = yield* FileSystem.FileSystem;
-    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-    const executable = yield* HostProcess.ExecutablePath;
-
-    // Startup waits for this, and --search scans the files of every installed package.
-    const packageFiles = yield* fileSystem
-      .readFileString("/var/lib/dpkg/info/t3code.list")
-      .pipe(Effect.orElseSucceed(() => ""));
-    const executableName = executable.slice(executable.lastIndexOf("/"));
-    for (const file of packageFiles.split("\n")) {
-      if (!file.endsWith(executableName)) continue;
-      // dpkg records the path before symlinks such as a relocated /opt; execPath is resolved.
-      const resolved = yield* fileSystem.realPath(file).pipe(Effect.orElseSucceed(() => file));
-      if (resolved === executable) return true;
-    }
-
-    const code = yield* spawner.exitCode(
-      // --search treats its arguments as patterns, even without a shell.
-      ChildProcess.make("dpkg", ["--search", executable.replace(/[\\*?[]/g, "\\$&")], {
-        stdin: "ignore",
-        stdout: "ignore",
-        stderr: "ignore",
-        forceKillAfter: "1 second",
-      }),
-    );
-    return code === 0;
-  },
-  Effect.timeout("2 seconds"),
-  Effect.orElseSucceed(() => false),
-);
-
 function getAutoUpdateDisabledReason(args: {
   policy: DesktopUpdatePolicy.UpdatePolicy;
   isDevelopment: boolean;
   isPackaged: boolean;
   platform: NodeJS.Platform;
-  canInstallLinuxPackage: boolean;
+  appImage?: string | undefined;
+  isDebPackage: boolean;
   manualInstall: boolean;
   disabledByEnv: boolean;
   hasUpdateFeedConfig: boolean;
@@ -440,7 +399,7 @@ function getAutoUpdateDisabledReason(args: {
     return "Automatic updates are disabled by the T3CODE_DISABLE_AUTO_UPDATE setting.";
   }
   if (args.manualInstall) return null;
-  if (args.platform === "linux" && !args.canInstallLinuxPackage) {
+  if (args.platform === "linux" && !args.appImage && !args.isDebPackage) {
     return m(
       msg(
         "If you extracted an AppImage, point your shortcut to the original AppImage or install the .deb on Ubuntu or Debian. If you used a package manager, update through it.",
@@ -510,11 +469,12 @@ export const make = Effect.gen(function* () {
     Effect.flatMap((state) => electronWindow.sendAll(IpcChannels.UPDATE_STATE_CHANNEL, state)),
   );
 
-  const setStateLocked = (state: DesktopUpdateState) =>
-    Ref.set(updateStateRef, state).pipe(Effect.andThen(PubSub.publish(stateChanges, state)));
-
   const setState = (state: DesktopUpdateState): Effect.Effect<void> =>
-    stateMutex.withPermits(1)(setStateLocked(state)).pipe(Effect.andThen(emitState));
+    stateMutex
+      .withPermits(1)(
+        Ref.set(updateStateRef, state).pipe(Effect.andThen(PubSub.publish(stateChanges, state))),
+      )
+      .pipe(Effect.andThen(emitState));
 
   const updateState = (
     f: (state: DesktopUpdateState) => DesktopUpdateState,
@@ -539,7 +499,7 @@ export const make = Effect.gen(function* () {
     );
 
   // electron-updater uses this marker to install .deb updates with dpkg.
-  const hasDebMarker =
+  const isDebPackage =
     environment.platform === "linux" && environment.isPackaged
       ? yield* fileSystem
           .readFileString(environment.path.join(environment.resourcesPath, "package-type"))
@@ -548,10 +508,6 @@ export const make = Effect.gen(function* () {
             Effect.orElseSucceed(() => false),
           )
       : false;
-
-  const canInstallLinuxPackage = hasDebMarker
-    ? yield* dpkgOwnsExecutable()
-    : Option.isSome(config.appImagePath);
 
   const officialFeed = Option.exists(
     appUpdateYmlConfig,
@@ -563,7 +519,7 @@ export const make = Effect.gen(function* () {
     (mockUpdates || officialFeed) &&
     environment.platform === "linux" &&
     environment.isPackaged &&
-    !hasDebMarker &&
+    !isDebPackage &&
     Option.isNone(config.appImagePath) &&
     policy.message === null &&
     policy.feedUrl === undefined &&
@@ -581,7 +537,8 @@ export const make = Effect.gen(function* () {
         isDevelopment: environment.isDevelopment,
         isPackaged: environment.isPackaged,
         platform: environment.platform,
-        canInstallLinuxPackage,
+        appImage: Option.getOrUndefined(config.appImagePath),
+        isDebPackage,
         manualInstall,
         disabledByEnv: config.disableAutoUpdate,
         hasUpdateFeedConfig:
@@ -995,31 +952,6 @@ export const make = Effect.gen(function* () {
       logUpdaterWarning("Could not write the update-in-progress marker.", { errorTag: error._tag }),
     ),
   );
-  // Squirrel.Mac renames the .app to match the update's executable, which differs per channel and
-  // label, then relaunches from the old path and fails. Its installer rereads this file after quit.
-  const keepMacAppName = Effect.gen(function* () {
-    const statePath = environment.path.join(
-      environment.homeDirectory,
-      "Library/Caches",
-      `${environment.appUserModelId}.ShipIt`,
-      "ShipItState.plist",
-    );
-    const tempPath = `${statePath}.t3.tmp`;
-    const state = yield* fileSystem
-      .readFileString(statePath)
-      .pipe(Effect.flatMap(decodeSquirrelInstallState));
-    const contents = yield* encodeSquirrelInstallState({ ...state, useUpdateBundleName: false });
-    yield* fileSystem
-      .writeFileString(tempPath, contents)
-      .pipe(
-        Effect.andThen(fileSystem.rename(tempPath, statePath)),
-        Effect.ensuring(fileSystem.remove(tempPath, { force: true }).pipe(Effect.ignore)),
-      );
-  }).pipe(
-    Effect.catch((error) =>
-      logUpdaterWarning("Could not keep the installed macOS app name.", { errorTag: error._tag }),
-    ),
-  );
   const removeUpdateInProgressMarker = fileSystem
     .remove(updateInProgressMarkerPath, { force: true })
     .pipe(Effect.ignore);
@@ -1230,7 +1162,6 @@ export const make = Effect.gen(function* () {
             yield* handleUpdaterError(preparation.error.value);
             return { accepted: true, completed: false, failed: true };
           }
-          if (environment.platform === "darwin") yield* keepMacAppName;
           yield* electronUpdater.quitAndInstall({
             isSilent: true,
             isForceRunAfter: true,
@@ -1240,11 +1171,10 @@ export const make = Effect.gen(function* () {
           Effect.catchTags({
             ElectronUpdaterQuitAndInstallError: Effect.fn("desktop.updates.handleInstallFailure")(
               function* (error) {
-                const cause = describeUpdateErrorCause(error.cause);
-                yield* recoverFailedInstall(`${error.message} ${cause}`);
+                yield* recoverFailedInstall(error.message);
                 yield* logUpdaterError(error.message, {
                   errorTag: error._tag,
-                  cause,
+                  cause: describeUpdateErrorCause(error.cause),
                   channel: error.channel,
                   isSilent: error.isSilent,
                   isForceRunAfter: error.isForceRunAfter,
@@ -1318,7 +1248,8 @@ export const make = Effect.gen(function* () {
                 : ("refused" as const);
             }
             const nextState = reduceDesktopUpdateStateOnDownloadLost(current);
-            yield* setStateLocked(nextState);
+            yield* Ref.set(updateStateRef, nextState);
+            yield* PubSub.publish(stateChanges, nextState);
             return "admitted" as const;
           }),
         ),
@@ -1516,11 +1447,10 @@ export const make = Effect.gen(function* () {
       cause,
     });
     if (Option.isSome(activeAction) && activeAction.value === "install") {
-      const reason = describeUpdateErrorCause(error.cause);
-      yield* recoverFailedInstall(`${error.message} ${reason}`);
+      yield* recoverFailedInstall(error.message);
       yield* logUpdaterError(error.message, {
         errorTag: error._tag,
-        cause: reason,
+        cause: describeUpdateErrorCause(error.cause),
         operation: error.operation,
       });
       return;
@@ -1566,7 +1496,8 @@ export const make = Effect.gen(function* () {
                 return "unchanged" as const;
               }
               const nextState = reduceDesktopUpdateStateOnDownloadProgress(state, progress.percent);
-              yield* setStateLocked(nextState);
+              yield* Ref.set(updateStateRef, nextState);
+              yield* PubSub.publish(stateChanges, nextState);
               return "updated" as const;
             }),
           );
@@ -1629,23 +1560,10 @@ export const make = Effect.gen(function* () {
           return Effect.void;
         }
         const error = new DesktopUpdateEventHandlingError({ event: "update-downloaded", cause });
-        return Effect.gen(function* () {
-          const recovered = yield* stateMutex.withPermits(1)(
-            Effect.gen(function* () {
-              const state = yield* Ref.get(updateStateRef);
-              if (state.status !== "downloading") return false;
-              yield* setStateLocked(
-                reduceDesktopUpdateStateOnDownloadFailure(state, error.message),
-              );
-              return true;
-            }),
-          );
-          if (recovered) yield* emitState;
-          yield* logUpdaterWarning(error.message, {
-            errorTag: error._tag,
-            cause: describeUpdateErrorCause(error.cause),
-            event: error.event,
-          });
+        return logUpdaterWarning(error.message, {
+          errorTag: error._tag,
+          cause: describeUpdateErrorCause(error.cause),
+          event: error.event,
         });
       }),
     );

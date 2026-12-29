@@ -239,7 +239,7 @@ export function AccountLimits(props: {
           className="min-h-11 justify-center"
           onPress={() => void tryOpenExternalUrl(externalUsage.url)}
         >
-          <Text className="text-sm font-t3-medium text-primary-text">
+          <Text className="text-sm font-t3-medium text-primary">
             <T>Manage usage</T>
           </Text>
         </Pressable>

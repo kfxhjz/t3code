@@ -1,4 +1,3 @@
-import "../../browserPolyfills";
 import { previewUnlock } from "./previewUnlock";
 import type { Database } from "sql.js";
 

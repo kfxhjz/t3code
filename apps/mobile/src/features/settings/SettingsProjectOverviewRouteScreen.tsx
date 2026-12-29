@@ -32,7 +32,6 @@ import {
   clearComposerDraft,
   composerDraftsAtom,
   findNewTaskDraftKeys,
-  retargetNewTaskDraft,
   waitForComposerDraftsLoaded,
 } from "../../state/use-composer-drafts";
 import {
@@ -251,7 +250,6 @@ function ProjectOverviewContent(props: {
         })),
         groupMemberCount: props.members.length,
         hasOtherMembers: props.hasOtherMembers,
-        checkouts: allMembers,
         displayName,
         threads,
         unloadedThreadCount: readUnloadedThreadCount(members, threads),
@@ -272,62 +270,46 @@ function ProjectOverviewContent(props: {
         void (async () => {
           setIsRemoving(true);
           if (!checkRemovalAccess(members)) return;
-          const removed: EnvironmentProject[] = [];
-          const deleteMembers = async () => {
-            for (const member of members) {
-              if (!checkRemovalAccess([member])) return false;
-              const result = await deleteProject({
-                environmentId: member.environmentId,
-                input: {
-                  projectId: member.id,
-                  force: true,
-                  ...plan.confirmedThreads(member),
-                },
-              });
-              if (result._tag === "Failure") {
-                if (!isAtomCommandInterrupted(result)) {
-                  const error = squashAtomCommandFailure(result);
-                  Dialog.alert(
-                    gt`Failed to remove "${{ project: member.title }}"`,
-                    error instanceof Error
-                      ? (errorDisplayMessage(error, m) ?? error.message)
-                      : gt`An error occurred.`,
-                  );
-                }
-                return false;
+          for (const member of members) {
+            if (!checkRemovalAccess([member])) return;
+            const result = await deleteProject({
+              environmentId: member.environmentId,
+              input: {
+                projectId: member.id,
+                force: true,
+                ...plan.confirmedThreads(member),
+              },
+            });
+            if (result._tag === "Failure") {
+              if (!isAtomCommandInterrupted(result)) {
+                const error = squashAtomCommandFailure(result);
+                Dialog.alert(
+                  gt`Failed to remove "${{ project: member.title }}"`,
+                  error instanceof Error
+                    ? (errorDisplayMessage(error, m) ?? error.message)
+                    : gt`An error occurred.`,
+                );
               }
-              removed.push(member);
+              return;
             }
-            return true;
-          };
-          const allRemoved = await deleteMembers();
-          await waitForComposerDraftsLoaded()
-            .then(() => {
-              for (const { from, to } of plan.draftMoves(removed)) {
+            await waitForComposerDraftsLoaded()
+              .then(() => {
                 for (const draftKey of findNewTaskDraftKeys(
                   appAtomRegistry.get(composerDraftsAtom),
-                  { environmentId: from.environmentId, projectId: from.id },
+                  {
+                    environmentId: member.environmentId,
+                    projectId: member.id,
+                  },
                 )) {
-                  if (to === undefined) clearComposerDraft(draftKey);
-                  else
-                    retargetNewTaskDraft(
-                      draftKey,
-                      { environmentId: to.environmentId, projectId: to.id },
-                      {
-                        // Checkouts are grouped by repository, so the pull request still applies.
-                        keepPullRequestWorkspace: true,
-                        // Another machine may lack the branch.
-                        keepWorktreeBase: to.environmentId === from.environmentId,
-                      },
-                    );
+                  clearComposerDraft(draftKey);
                 }
-              }
-            })
-            .catch((error) => {
-              console.warn("[project-removal] could not move or clear composer drafts", error);
-            });
+              })
+              .catch((error) => {
+                console.warn("[project-removal] could not clear composer drafts", error);
+              });
+          }
           // Nothing is left to show once the whole project is gone.
-          if (allRemoved && plan.targetKind === "project") props.onProjectRemoved(projectKey);
+          if (plan.targetKind === "project") props.onProjectRemoved(projectKey);
         })().finally(finishRemoval);
       },
     });

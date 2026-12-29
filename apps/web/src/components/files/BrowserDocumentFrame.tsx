@@ -1,11 +1,6 @@
 import { ASSISTANT_CITATION_MAX_TEXT_LENGTH } from "@t3tools/contracts/assistantCitations";
 import { AssistantSelectionMenu } from "../chat/AssistantSelectionMenu";
 import {
-  frameCitationSourceAnchor,
-  withCiteClick,
-  type AssistantCitationSourceAnchor,
-} from "~/lib/assistantTextSelection";
-import {
   intersectSelectionRects,
   resolveSelectionToolbarPosition,
   selectionClipRects,
@@ -22,7 +17,6 @@ import {
   type FilePreviewScroll,
   filePreviewRestoreScrollMessage,
   isFilePreviewScrollRestored,
-  isHtmlRenderSelectionScrolled,
   readFilePreviewScroll,
   type HtmlRenderShortcut,
   htmlRenderShortcutsMessage,
@@ -45,8 +39,9 @@ import {
   normalizeEventKey,
 } from "@t3tools/shared/keybindings";
 import {
-  type MouseEvent,
+  lazy,
   type ReactNode,
+  Suspense,
   useContext,
   useEffect,
   useEffectEvent,
@@ -55,7 +50,6 @@ import {
   useState,
 } from "react";
 import { isElectron } from "~/env";
-import { lazyPanel } from "~/lib/lazyPanel";
 import { FileSurfaceLoading } from "./fileSurfaceChrome";
 import { createPositionMemory, PreviewPositionKey } from "./previewPosition";
 import type { PdfViewState } from "./PdfViewer";
@@ -101,7 +95,7 @@ const HTML_RENDER_SHORTCUT_COMMANDS: ReadonlySet<KeybindingCommand> = new Set([
 
 export const isPdfPreviewFile = (path: string): boolean => /\.pdf$/i.test(path);
 
-const PdfViewer = lazyPanel(() => import("./PdfViewer"), <FileSurfaceLoading />);
+const PdfViewer = lazy(() => import("./PdfViewer"));
 
 // The document stays mounted while each revision gets a fresh PDF.js document.
 function PdfDocument(props: {
@@ -160,19 +154,21 @@ function PdfDocumentRevision(props: {
       className="block h-full min-h-0 w-full flex-1 border-0 bg-white"
     />
   ) : (
-    <PdfViewer
-      src={props.src}
-      title={props.title}
-      isLocalFile={props.isLocalFile}
-      positionKey={props.positionKey}
-      reconnects={props.reconnects}
-      initialView={props.initialView}
-      onViewChange={props.onViewChange}
-      onOpenLink={(url, event) => {
-        void openLink(url, { event }).catch((cause: unknown) => console.error(cause));
-      }}
-      actions={props.actions}
-    />
+    <Suspense fallback={<FileSurfaceLoading />}>
+      <PdfViewer
+        src={props.src}
+        title={props.title}
+        isLocalFile={props.isLocalFile}
+        positionKey={props.positionKey}
+        reconnects={props.reconnects}
+        initialView={props.initialView}
+        onViewChange={props.onViewChange}
+        onOpenLink={(url, event) => {
+          void openLink(url, { event }).catch((cause: unknown) => console.error(cause));
+        }}
+        actions={props.actions}
+      />
+    </Suspense>
   );
 }
 
@@ -375,9 +371,7 @@ function FileDocument(props: {
 export function HtmlRenderDocument(props: {
   readonly onSelectionHandled?: () => void;
   readonly onAskInSideChat?: ((text: string) => boolean) | undefined;
-  readonly onCite?:
-    | ((text: string, sourceAnchor?: AssistantCitationSourceAnchor) => boolean)
-    | undefined;
+  readonly onCite?: ((text: string) => boolean) | undefined;
   readonly src: string;
   readonly title: string;
   readonly frameRef?: React.RefObject<HTMLIFrameElement | null>;
@@ -406,20 +400,13 @@ export function HtmlRenderDocument(props: {
     chord: NonNullable<ReturnType<typeof readHtmlRenderKeyDown>>;
     held: KeybindingShortcut;
   } | null>(null);
-  const handleSelection = (handled: boolean | undefined) => {
-    if (!handled) return;
-    setSelection(null);
-    props.onSelectionHandled?.();
-  };
-  const cite = (event: MouseEvent<HTMLButtonElement>) => {
-    const frame = frameRef.current;
-    if (!selection || !frame) return;
-    const anchor = frameCitationSourceAnchor(frame, selection);
-    handleSelection(props.onCite?.(selection.text, anchor && withCiteClick(anchor, event)));
-  };
-  const askInSideChat = () => {
-    if (selection) handleSelection(props.onAskInSideChat?.(selection.text));
-  };
+  const selectionAction = (action: ((text: string) => boolean) | undefined) =>
+    action &&
+    (() => {
+      if (!selection || !action(selection.text)) return;
+      setSelection(null);
+      props.onSelectionHandled?.();
+    });
   const internalFrameRef = useRef<HTMLIFrameElement>(null);
   const frameRef = props.frameRef ?? internalFrameRef;
   const [src] = useState(
@@ -535,21 +522,14 @@ export function HtmlRenderDocument(props: {
     const size = readHtmlRenderContentSize(event.data);
     if (size !== undefined) {
       report("hasHeight");
-      followHeight(size.height, frame.clientWidth, (height) => {
-        // A paused height can land after the frame is gone, and must not be saved for its next mount.
-        if (frame.isConnected) props.onContentHeight?.(height, size);
-      });
+      props.onContentHeight?.(followHeight(size.height, event.timeStamp), size);
       return;
     }
     const active = frame.ownerDocument.activeElement;
     if (props.onCite || props.onAskInSideChat) {
       const selected = readHtmlRenderSelection(event.data);
       if (selected !== undefined) {
-        if (
-          active === frame ||
-          (selected === null &&
-            (!menuRef.current?.contains(active) || isHtmlRenderSelectionScrolled(event.data)))
-        ) {
+        if (active === frame || (selected === null && !menuRef.current?.contains(active))) {
           setSelection(selected);
         }
         return;
@@ -690,8 +670,8 @@ export function HtmlRenderDocument(props: {
               setSelection(null);
           }}
           tooLong={!!tooLong}
-          onCite={props.onCite && cite}
-          onAskInSideChat={props.onAskInSideChat && askInSideChat}
+          onCite={selectionAction(props.onCite)}
+          onAskInSideChat={selectionAction(props.onAskInSideChat)}
           dismiss={() => setSelection(null)}
         />
       ) : null}

@@ -132,12 +132,9 @@ function useTerminalThread(threadRef: {
   readonly threadId: ThreadId;
 }) {
   const shell = useAtomValue(environmentThreadShells.threadShellAtom(threadRef));
-  const detailProjectId = useAtomValue(
-    environmentThreadDetails.threadOutlineAtom(threadRef),
-    (thread) => thread?.projection.thread.projectId,
-  );
+  const thread = useAtomValue(environmentThreadDetails.threadAtom(threadRef));
   const detailWorktreePath = useAtomValue(environmentThreadDetails.worktreePathAtom(threadRef));
-  const projectId = shell?.projectId ?? detailProjectId ?? null;
+  const projectId = shell?.projectId ?? thread?.projection.thread.projectId ?? null;
   const project = useAtomValue(projectAtomOrNone(threadRef.environmentId, projectId));
   return {
     project,

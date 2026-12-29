@@ -32,7 +32,6 @@ import { threadPendingMessageAtom } from "../../state/threadOutbox.ts";
 import { environmentThreadDetails } from "../../state/threads.ts";
 import { formatQueryError } from "../../state/forge.ts";
 import { type MenuItem, NavigationBar } from "../../ui/NavigationBar.tsx";
-import { useListBottomPadding } from "../../ui/bottomInsets.ts";
 import { useSafeArea } from "../../ui/safeArea.ts";
 import { preferencesAtom } from "../../state/preferences.ts";
 import { useTheme } from "../../ui/theme.ts";
@@ -298,7 +297,6 @@ function AttachmentText(props: {
   const theme = useTheme();
   const m = useMessages();
   const insets = useSafeArea("left", "right");
-  const markdownBottomPadding = useListBottomPadding(32);
   const [rendered, setRendered] = useState(true);
   const defaultWordWrap = useAtomValue(preferencesAtom, (p) => p.codeWordBreak);
   const [wordWrapOverride, setWordWrapOverride] = useState<boolean | null>(null);
@@ -395,7 +393,7 @@ function AttachmentText(props: {
           <ScrollViewContent
             layout={{
               paddingTop: 12,
-              paddingBottom: markdownBottomPadding,
+              paddingBottom: 32,
               paddingLeft: insets.left + 16,
               paddingRight: insets.right + 16,
             }}

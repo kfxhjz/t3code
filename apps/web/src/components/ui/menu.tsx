@@ -357,12 +357,7 @@ function MenuItemDetail({ className, ...props }: React.ComponentProps<"span">) {
 }
 
 function MenuSub(props: MenuPrimitive.SubmenuRoot.Props) {
-  const actionsRef = usePopupActionsRef(props.actionsRef);
-  return (
-    <PopupActionsProvider value={actionsRef}>
-      <MenuPrimitive.SubmenuRoot data-slot="menu-sub" {...props} actionsRef={actionsRef} />
-    </PopupActionsProvider>
-  );
+  return <MenuPrimitive.SubmenuRoot data-slot="menu-sub" {...props} />;
 }
 
 function MenuSubTrigger({

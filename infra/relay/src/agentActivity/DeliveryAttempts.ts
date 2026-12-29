@@ -1,4 +1,3 @@
-import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -71,12 +70,8 @@ export class DeliveryAttempts extends Context.Service<
 const SOURCE_JOB_CLAIM_LEASE_MINUTES = 10;
 export const DELIVERY_ATTEMPT_RETENTION_DAYS = 1;
 export const DELIVERY_ATTEMPT_PRUNE_BATCH_SIZE = 5_000;
-// Up to ~250k rows a run, so deletes stay ahead of inserts: a 20k cap let the table grow far past
-// its retention. Pauses spread the WAL; the limit ends a run before the next 5-minute cron.
-const PRUNE_BATCH_PAUSE_MS = 2_000;
-const PRUNE_TIME_LIMIT_MS = 2 * 60_000;
-// Batches normally take ~400 ms. A slow one means the database is busy; the next run resumes.
-const PRUNE_SLOW_BATCH_MS = 2_000;
+// Caps each cron run so draining the pre-retention backlog cannot monopolize the database.
+export const DELIVERY_ATTEMPT_PRUNE_MAX_BATCHES = 4;
 
 function insertValues(
   input: DeliveryAttemptInput,
@@ -231,11 +226,8 @@ const make = Effect.gen(function* () {
         DateTime.subtract(yield* DateTime.now, { days: DELIVERY_ATTEMPT_RETENTION_DAYS }),
       );
       yield* Effect.annotateCurrentSpan({ "relay.delivery_attempts_prune.before": before });
-      const startedMs = yield* Clock.currentTimeMillis;
       let deleted = 0;
-      let caughtUp = false;
-      while (true) {
-        const batchStartedMs = yield* Clock.currentTimeMillis;
+      for (let batch = 0; batch < DELIVERY_ATTEMPT_PRUNE_MAX_BATCHES; batch += 1) {
         const rows = yield* db
           .delete(relayDeliveryAttempts)
           .where(
@@ -251,21 +243,9 @@ const make = Effect.gen(function* () {
           )
           .returning({ id: relayDeliveryAttempts.id });
         deleted += rows.length;
-        caughtUp = rows.length < DELIVERY_ATTEMPT_PRUNE_BATCH_SIZE;
-        const nowMs = yield* Clock.currentTimeMillis;
-        if (
-          caughtUp ||
-          nowMs - batchStartedMs >= PRUNE_SLOW_BATCH_MS ||
-          nowMs - startedMs >= PRUNE_TIME_LIMIT_MS
-        ) {
-          break;
-        }
-        yield* Effect.sleep(PRUNE_BATCH_PAUSE_MS);
+        if (rows.length < DELIVERY_ATTEMPT_PRUNE_BATCH_SIZE) break;
       }
-      yield* Effect.annotateCurrentSpan({
-        "relay.delivery_attempts_prune.deleted": deleted,
-        "relay.delivery_attempts_prune.caught_up": caughtUp,
-      });
+      yield* Effect.annotateCurrentSpan({ "relay.delivery_attempts_prune.deleted": deleted });
       return deleted;
     }).pipe(
       Effect.mapError(

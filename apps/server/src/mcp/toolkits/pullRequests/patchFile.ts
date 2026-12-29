@@ -13,34 +13,27 @@ export const INLINE_PATCH_MAX_CHARS = 16_000;
 
 const PATCH_FILE_MAX_AGE = Duration.days(1);
 
-/** One `git diff --numstat` line per file, with the host's counts for files whose hunks it withheld. */
+/** `git diff --numstat` lines for a patch, then the files the host left out of it. */
 export function patchFiles(
   patch: string,
   omitted: ReadonlyArray<PullRequestOmittedFileStat> = [],
 ): string {
   const lines: string[] = [];
-  const remaining = new Map(omitted.map((stat) => [stat.path, stat]));
-  const omittedLine = (stat: PullRequestOmittedFileStat, path = stat.path) =>
-    `${stat.additions}\t${stat.deletions}\t${path} (not in the patch)`;
   for (const section of patch.split(/^(?=diff --git )/m)) {
     const hunks = section.search(/^@@ /m);
     const [file] = parseDiffFilePaths(hunks === -1 ? section : section.slice(0, hunks));
     if (file === undefined) continue;
     const { oldPath, newPath } = file;
-    const path = newPath ?? oldPath;
-    if (path === null) continue;
-    const name = oldPath !== null && oldPath !== path ? `${oldPath} => ${path}` : path;
-    // GitHub and GitCafe keep a withheld file's header in the patch.
-    const stat = remaining.get(path);
-    remaining.delete(path);
-    if (hunks === -1 && stat !== undefined) {
-      lines.push(omittedLine(stat, name));
-      continue;
-    }
+    const path =
+      oldPath !== null && newPath !== null && oldPath !== newPath
+        ? `${oldPath} => ${newPath}`
+        : (newPath ?? oldPath);
     const body = hunks === -1 ? "" : section.slice(hunks);
-    lines.push(`${body.match(/^\+/gm)?.length ?? 0}\t${body.match(/^-/gm)?.length ?? 0}\t${name}`);
+    lines.push(`${body.match(/^\+/gm)?.length ?? 0}\t${body.match(/^-/gm)?.length ?? 0}\t${path}`);
   }
-  for (const stat of remaining.values()) lines.push(omittedLine(stat));
+  for (const { additions, deletions, path } of omitted) {
+    lines.push(`${additions}\t${deletions}\t${path} (not in the patch)`);
+  }
   return lines.join("\n");
 }
 

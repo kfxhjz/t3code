@@ -66,12 +66,11 @@ async function recordingMicrophone(
   });
   let context: (EventTarget & { state: AudioContextState }) | undefined;
   type Port = {
-    onmessage?: (event: { data: Float32Array | "stopped" | "sound" | "silence" }) => void;
+    onmessage?: (event: { data: Float32Array | "stopped" }) => void;
     postMessage: (message: string) => void;
     close: () => void;
   };
   let port: Port | undefined;
-  let captured: "sound" | "silence" = "silence";
   resources.use(
     stubGlobal(
       "AudioContext",
@@ -100,7 +99,6 @@ async function recordingMicrophone(
         port: Port = {
           postMessage: (message) => {
             if (message === "stop") this.port.onmessage?.({ data: "stopped" });
-            if (message === "check-sound") this.port.onmessage?.({ data: captured });
           },
           close() {},
         };
@@ -134,12 +132,7 @@ async function recordingMicrophone(
     onError,
     cancel: capture.cancelRecording,
     recorder: capture.recorder,
-    speak: (samples: number, amplitude = 0) => {
-      captured = amplitude === 0 ? "silence" : "sound";
-      port!.onmessage?.({ data: new Float32Array(samples).fill(amplitude) });
-    },
-    deliverLate: (samples: number, amplitude: number) =>
-      port!.onmessage?.({ data: new Float32Array(samples).fill(amplitude) }),
+    speak: (samples: number) => port!.onmessage?.({ data: new Float32Array(samples) }),
     [Symbol.dispose]: () => resources.dispose(),
   };
 }
@@ -147,11 +140,8 @@ async function recordingMicrophone(
 it("reports a failure when the microphone track mutes mid-recording", async () => {
   using microphone = await recordingMicrophone();
   microphone.track.dispatchEvent(new Event("mute"));
-  vi.advanceTimersByTime(600);
-  // A busy page receives sound from before the mute late.
-  microphone.deliverLate(1_600, 0.1);
   expect(microphone.onError).not.toHaveBeenCalled();
-  vi.advanceTimersByTime(400);
+  vi.advanceTimersByTime(1_000);
   expect(microphone.onError).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({ code: "microphone-disconnected" }),
   );
@@ -174,15 +164,6 @@ it.each([
   expect(microphone.onError).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({ code: "microphone-disconnected" }),
   );
-});
-
-it("keeps recording when a track flagged as muted still delivers audio", async () => {
-  using microphone = await recordingMicrophone({ muted: true });
-  for (let elapsed = 0; elapsed < 3_000; elapsed += 100) {
-    microphone.speak(1_600, 0.1);
-    vi.advanceTimersByTime(100);
-  }
-  expect(microphone.onError).not.toHaveBeenCalled();
 });
 
 it("keeps speech from both sides of a brief mute, and reports a track that ends at once", async () => {

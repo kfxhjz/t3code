@@ -5,17 +5,14 @@ import {
   sortInboxThreadsByReturn,
   sortWorkingThreadsBySend,
 } from "@t3tools/client-runtime/state/thread-inbox";
-import { adjacentGroupMembers } from "@t3tools/client-runtime/state/thread-groups";
 import {
   getThreadListOrderedSection,
-  partitionThreadList,
   THREAD_LIST_SETTLED_INITIAL_COUNT,
   THREAD_LIST_SETTLED_PAGE_COUNT,
   threadListInboxReturns,
 } from "@t3tools/client-runtime/state/thread-list";
 import {
   createThreadMovePlanner,
-  threadArrangementPreviewTops,
   threadDragAction,
   type ThreadMoveDestination,
 } from "@t3tools/client-runtime/state/thread-order";
@@ -87,7 +84,6 @@ type Drag = {
   readonly thread: EnvironmentThreadShell;
   readonly startY: number;
   destination: Destination | null;
-  orderKeys?: ReadonlyMap<string, string> | undefined;
 };
 
 const SECTION_LABELS = {
@@ -245,18 +241,12 @@ export function ThreadArrangementSheet() {
     };
     const pinned = getThreadListOrderedSection({ ...shared, section: "pinned" });
     const active = getThreadListOrderedSection({ ...shared, section: "active" });
-    // Unpinned members of a pinned group list under it, as in the thread list, with no place to arrange.
-    const followers = partitionThreadList({ threads, now }).pinnedThreads.filter(
-      (thread) => thread.pinnedAt == null,
-    );
-    const visible = new Set([...pinned, ...active, ...followers].map(keyOf));
+    const visible = new Set([...pinned, ...active].map(keyOf));
     const parked = threads.filter(
       (thread) => thread.archivedAt === null && !visible.has(keyOf(thread)),
     );
     return {
-      pinned: adjacentGroupMembers([...pinned, ...followers]),
-      arrangeablePinned: pinned,
-      followers,
+      pinned,
       active: boringSidebarEnabled
         ? sortWorkingThreadsBySend(active)
         : workingShelfEnabled
@@ -286,7 +276,7 @@ export function ThreadArrangementSheet() {
             ? new Set<EnvironmentId>()
             : listEnvironments.activeReorderEnvironmentIds;
       return createThreadMovePlanner({
-        ordered: section === "pinned" ? sections.arrangeablePinned : sections.active,
+        ordered: sections[section],
         allThreads: threads,
         section,
         reorderableEnvironmentIds: new Set(
@@ -364,28 +354,18 @@ export function ThreadArrangementSheet() {
     const target =
       currentRows.find((row) => contentY < row.offset + row.height) ?? currentRows.at(-1);
     let destination: Destination | null = null;
-    let assignments: ReturnType<typeof planners.pinned> = null;
     if (
       target &&
       y >= 0 &&
       y <= height &&
       (target.section === "pinned" || target.section === "active" || target.section === "settled")
     ) {
-      // A follower holds no place, so a drop on it lands after the pin above it.
-      const anchor =
-        target.section === "pinned" && target.thread && target.thread.pinnedAt == null
-          ? currentRows.findLast(
-              (row) => row.thread?.pinnedAt != null && row.offset < target.offset,
-            )
-          : undefined;
-      const candidate: Destination = anchor
-        ? { section: "pinned", targetId: anchor.key, placement: "after" }
-        : {
-            section: target.section,
-            targetId: target.thread ? target.key : null,
-            placement:
-              !target.thread || contentY < target.offset + target.height / 2 ? "before" : "after",
-          };
+      const candidate: Destination = {
+        section: target.section,
+        targetId: target.thread ? target.key : null,
+        placement:
+          !target.thread || contentY < target.offset + target.height / 2 ? "before" : "after",
+      };
       if (
         target.section === "settled" ||
         (target.section === "active" && latest.current.activeAutoSorted)
@@ -396,9 +376,10 @@ export function ThreadArrangementSheet() {
         ) {
           destination = { section: target.section, targetId: null, placement: "before" };
         }
-      } else {
-        assignments = latest.current.planners[target.section](keyOf(current.thread), candidate);
-        if (assignments) destination = candidate;
+      } else if (
+        latest.current.planners[target.section](keyOf(current.thread), candidate) !== null
+      ) {
+        destination = candidate;
       }
     }
     if (
@@ -407,10 +388,7 @@ export function ThreadArrangementSheet() {
       current.destination?.placement !== destination?.placement
     ) {
       current.destination = destination;
-      const orderKeys = assignments
-        ? new Map(assignments.map(({ id, orderKey }) => [id, orderKey]))
-        : undefined;
-      setPreview({ ...current, orderKeys });
+      setPreview({ ...current });
     }
   };
 
@@ -453,22 +431,6 @@ export function ThreadArrangementSheet() {
           row.key === (destination.targetId ?? destination.section),
       )
     : undefined;
-  const previewTops =
-    sourceRow?.thread && destination?.section
-      ? threadArrangementPreviewTops({
-          sections,
-          threads,
-          source: sourceRow.thread,
-          section: destination.section,
-          keys: visiblePreview?.orderKeys ?? new Map(),
-          now,
-          boringSidebarEnabled,
-          workingShelfEnabled,
-          returnedAt: threadListInboxReturns.returnedAt,
-          headerHeight: HEADER_HEIGHT,
-          rowHeight: ROW_HEIGHT,
-        })
-      : undefined;
   const insertionOffset = targetRow
     ? targetRow.offset +
       (!targetRow.thread || destination?.placement === "after" ? targetRow.height : 0)
@@ -568,26 +530,21 @@ export function ThreadArrangementSheet() {
                 }
               }
 
-              const previewTop =
-                item.key === sourceRow?.key ? undefined : previewTops?.get(item.key);
               const gapOffset =
-                previewTop !== undefined
-                  ? previewTop - item.offset
-                  : sourceRow && insertionOffset !== undefined
-                    ? threadDragGapOffset(
-                        item.offset,
-                        sourceRow.offset,
-                        sourceRow.height,
-                        insertionOffset,
-                      )
-                    : 0;
+                sourceRow && insertionOffset !== undefined
+                  ? threadDragGapOffset(
+                      item.offset,
+                      sourceRow.offset,
+                      sourceRow.height,
+                      insertionOffset,
+                    )
+                  : 0;
 
               const handleDisabled =
                 dropBusy ||
                 pendingOrder !== null ||
                 (thread !== undefined &&
-                  ((item.section === "pinned" && thread.pinnedAt == null) ||
-                    holdingEnvironmentIds.has(thread.environmentId) ||
+                  (holdingEnvironmentIds.has(thread.environmentId) ||
                     (!listEnvironments.pinReorderEnvironmentIds.has(thread.environmentId) &&
                       !listEnvironments.activeReorderEnvironmentIds.has(thread.environmentId))));
 

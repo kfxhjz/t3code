@@ -22,23 +22,11 @@ import {
   DIALOG_SURFACE_CLASS,
 } from "~/components/ui/dialog-styles";
 import { Button } from "~/components/ui/button";
-import {
-  closeOpenPopups,
-  PopupActionsProvider,
-  renderWithCloseOnBack,
-  usePopupActionsRef,
-} from "~/components/ui/open-popups";
+import { closeOpenPopups } from "~/components/ui/open-popups";
 import { Kbd, KbdGroup } from "./kbd";
 import { usePortalContainer } from "./portal-container";
 
-function CommandDialog<Payload>(props: CommandDialogPrimitive.Root.Props<Payload>) {
-  const actionsRef = usePopupActionsRef(props.actionsRef);
-  return (
-    <PopupActionsProvider value={actionsRef}>
-      <CommandDialogPrimitive.Root {...props} actionsRef={actionsRef} />
-    </PopupActionsProvider>
-  );
-}
+const CommandDialog = CommandDialogPrimitive.Root;
 
 function CommandDialogPortal(props: CommandDialogPrimitive.Portal.Props) {
   return <CommandDialogPrimitive.Portal container={usePortalContainer()} {...props} />;
@@ -153,7 +141,6 @@ function CommandDialogPopup({
             className,
           )}
           data-slot="command-dialog-popup"
-          render={renderWithCloseOnBack}
           {...props}
         >
           {children}

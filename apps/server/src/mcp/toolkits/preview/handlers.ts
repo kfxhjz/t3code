@@ -79,10 +79,10 @@ const invoke = Effect.fn("PreviewToolkit.invoke")(function* <A>(
       ? (result as { tabId?: PreviewTabId }).tabId
       : undefined) ?? targetTabId;
   const page = yield* broker
-    .invoke<Pick<PreviewAutomationStatus, "url">>({
+    .invoke<PreviewAutomationStatus>({
       scope,
       operation: "status",
-      input: { urlOnly: true },
+      input: {},
       timeoutMs: 500,
       updateCurrentTab: false,
       ...(statusTabId === undefined ? {} : { tabId: statusTabId }),

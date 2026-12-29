@@ -5,13 +5,14 @@ import { boundedArchive, prepareOffice } from "./officeArchive";
 import { PREVIEW_PAGE_ROWS } from "./largeTextProtocol";
 import type { OfficeWorkerRequest, OfficeWorkerResult } from "./officePreviewProtocol";
 import type { openEpub } from "./epubPreview";
+import type { ParsedOdsWorkbook } from "./extendedDocumentPreview";
 import { PreviewError, previewFailure } from "./previewFailure";
 
 let epub: Awaited<ReturnType<typeof openEpub>> | undefined;
 let pendingEpubPage: number | undefined;
 let renderingEpub = false;
 let epubAssets: string[] = [];
-let workbook: Extract<OfficeWorkerResult, { type: "ods" }>["sheets"] = [];
+let workbook: ParsedOdsWorkbook["sheets"] = [];
 function reply(result: OfficeWorkerResult) {
   self.postMessage(result, { transfer: "bytes" in result ? [result.bytes] : [] });
 }
@@ -102,7 +103,7 @@ async function handle(input: Exclude<OfficeWorkerRequest, { type: "unlock" }>, p
     workbook = result.sheets;
     reply({
       ...result,
-      sheets: result.sheets.map((sheet) => ({
+      sheets: result.sheets.map(({ signedNumberColumns: _signedNumberColumns, ...sheet }) => ({
         ...sheet,
         rows: sheet.rows.slice(0, PREVIEW_PAGE_ROWS),
       })),

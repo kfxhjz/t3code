@@ -509,9 +509,7 @@ export interface ThreadFeedProps {
   /** The cached messages can be out of date while the thread checks in; they dim until it is current. */
   readonly syncing?: boolean;
   readonly toolCallVisibility?: ToolCallVisibility;
-  readonly foldBackgroundUpdates?: boolean;
   readonly windowsHost?: boolean;
-  readonly cutOffRun?: ThreadFeedDisplay["cutOffRun"];
   readonly worktreeSetup?: WorktreeSetupCardProps | null;
   readonly preparingWorktree?: boolean;
   readonly queuedMessages: ReadonlyArray<QueuedThreadMessage>;
@@ -1069,8 +1067,6 @@ function UserMessageMedia(props: {
 }) {
   const attachments = [...props.pendingAttachments, ...props.attachments];
   const collage = attachments.length > 1 && attachments.every(isImageAttachment);
-  const loneVideo = attachments.length === 1 && !isImageAttachment(attachments[0]!);
-  const loneVideoProps = loneVideo ? { loneMaxWidth: Math.min(320, props.maxWidth) } : {};
   const imageProps = (index: number) => ({
     className: "w-full bg-user-bubble-foreground/15",
     maxWidth: collage ? undefined : props.maxWidth,
@@ -1111,7 +1107,6 @@ function UserMessageMedia(props: {
                   : { ...attachment, type: "file", id: attachment.uploadedAttachmentId }
               }
               onPlaybackStart={props.onPlaybackStart}
-              {...loneVideoProps}
             />
           ) : (
             <PendingMessageImage
@@ -1144,7 +1139,6 @@ function UserMessageMedia(props: {
           local={null}
           uploaded={attachment}
           onPlaybackStart={props.onPlaybackStart}
-          {...loneVideoProps}
         />
       ) : null,
     })),
@@ -1185,17 +1179,14 @@ function UserMessageMedia(props: {
         <View
           // oxlint-disable-next-line react/no-array-index-key -- delivery re-ids attachments; a new key would remount the media
           key={index}
-          className={loneVideo ? undefined : "overflow-hidden rounded-[20px]"}
+          className="overflow-hidden rounded-[20px]"
           style={{ width: item.image ? undefined : 320, maxWidth: "100%" }}
         >
           {item.content}
-          {/* A lone video draws its own edge; its frame can be narrower than its actions. */}
-          {loneVideo ? null : (
-            <View
-              pointerEvents="none"
-              className="absolute inset-0 rounded-[20px] border border-border"
-            />
-          )}
+          <View
+            pointerEvents="none"
+            className="absolute inset-0 rounded-[20px] border border-border"
+          />
         </View>
       ))}
     </View>
@@ -1251,7 +1242,6 @@ function UserMessageVideo(props: {
   readonly local: FileBackedComposerAttachment | null;
   readonly uploaded: ChatFileAttachment | null;
   readonly onPlaybackStart: () => void;
-  readonly loneMaxWidth?: number;
 }) {
   const sourceIdentifier = useId();
   const preview = useLocalAttachmentPreview(props.local);
@@ -1284,7 +1274,7 @@ function UserMessageVideo(props: {
   const source = current ?? shown;
   if (source === null) {
     return (
-      <View className="aspect-video items-center justify-center rounded-[20px] bg-black">
+      <View className="aspect-video items-center justify-center bg-black">
         {preview.error ? (
           <Text className="p-3 text-center text-xs text-white/70">{preview.error.message}</Text>
         ) : (
@@ -1299,7 +1289,6 @@ function UserMessageVideo(props: {
       thumbnailKey={JSON.stringify(["user-message-video", props.messageId, props.index])}
       onPlaybackStart={props.onPlaybackStart}
       borderRadius={20}
-      loneMaxWidth={props.loneMaxWidth}
     />
   );
 }
@@ -3598,10 +3587,8 @@ function useThreadFeedPresentation(
         environmentId: props.environmentId,
         childThreadInputs: props.childThreadInputs,
         toolCallVisibility: props.toolCallVisibility ?? "showAll",
-        foldBackgroundUpdates: props.foldBackgroundUpdates ?? false,
         revealedMessageId,
         windowsHost: props.windowsHost ?? false,
-        cutOffRun: props.cutOffRun,
       },
       messages,
       locale,
@@ -4723,11 +4710,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   const jumpRunId =
     jumpReady &&
     !presentedFeed.some((entry) => threadFeedEntryMatchesSource(entry, jumpToMessageId))
-      ? messageFoldRunId(props.feed, jumpToMessageId, presentedFeed, props.latestRun, {
-          toolCallVisibility: props.toolCallVisibility ?? "showAll",
-          foldBackgroundUpdates: props.foldBackgroundUpdates ?? false,
-          hasSubagents: props.onOpenAgents !== undefined,
-        })
+      ? messageFoldRunId(props.feed, jumpToMessageId, presentedFeed, props.latestRun)
       : null;
   if (jumpRunId && !expandedTurnIds.has(jumpRunId)) {
     setInteractionState((current) => ({

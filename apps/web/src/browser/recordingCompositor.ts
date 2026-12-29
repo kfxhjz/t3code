@@ -8,7 +8,7 @@ interface RecordingDecorationOptions {
   readonly frameRate: number;
 }
 
-export function createRecordingCompositor(
+export async function createRecordingCompositor(
   source: MediaStream,
   options: RecordingDecorationOptions,
   subscribe: (listener: (input: DesktopPreviewRecordingInput) => void) => () => void,
@@ -82,7 +82,9 @@ export function createRecordingCompositor(
       draw();
     });
     frameId = video.requestVideoFrameCallback(frame);
-    return { stream: output, ready: video.play().then(draw), dispose };
+    await video.play();
+    draw();
+    return { stream: output, dispose };
   } catch (error) {
     dispose();
     throw error;

@@ -1603,11 +1603,8 @@ export function useComposerSend(input: ComposerSendInput) {
     // Keep new-thread flows from reusing this draft while attachments and worktree setup settle.
     if (sentDraftThreadRef) markPromotedDraftThreadByRef(sentDraftThreadRef);
     const wasFollowUpDraft = isFollowUpDraft(composerDraftTarget);
-    let markMessageSent!: () => void;
-    const messageSent = new Promise<void>((resolve) => {
-      markMessageSent = resolve;
-    });
-    clearComposerDraftContent(composerDraftTarget, { keepSavedUntil: messageSent });
+    const messageSent = Promise.withResolvers<void>();
+    clearComposerDraftContent(composerDraftTarget, { keepSavedUntil: messageSent.promise });
     writeToEditor("");
 
     const title = deriveComposerSendTitle(sendSnapshot, m);
@@ -1757,7 +1754,7 @@ export function useComposerSend(input: ComposerSendInput) {
           ...(bootstrap ? { bootstrap } : {}),
           createdAt: messageCreatedAt,
           waitForSession: true,
-          onSent: markMessageSent,
+          onSent: messageSent.resolve,
         },
       });
       const startPromise = finishProjectCheck ? launch.finally(finishProjectCheck) : launch;
@@ -2017,7 +2014,7 @@ export function useComposerSend(input: ComposerSendInput) {
         }
       }
     }
-    markMessageSent();
+    messageSent.resolve();
     sendInFlightRef.current = false;
     setSetupQueueSendThreadKey((current) => (current === activeThreadKey ? null : current));
     if (!turnStartSucceeded) {

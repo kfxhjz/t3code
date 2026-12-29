@@ -302,9 +302,8 @@ export function buildAddProjectRemoteSourceReadiness(
 export function getAddProjectInitialQuery(baseDirectory: string | null | undefined): string {
   const trimmed = baseDirectory?.trim() ?? "";
   if (trimmed.length === 0) return "~/";
-  // The browser navigates `~/` but not `~\` home paths.
-  if (trimmed.startsWith("~\\")) return ensureBrowseDirectoryPath(trimmed.replaceAll("\\", "/"));
-  // A bare relative setting such as `Desktop/dev` means a folder under home.
+  // A bare relative setting such as `Desktop/dev` means a folder under home. The browser
+  // navigates `~/` but not `~\` home paths.
   const isAnchored =
     trimmed === "~" ||
     isAbsolutePath(trimmed) ||
@@ -346,16 +345,12 @@ export function getCloneDirectoryName(repositoryOrRemoteUrl: string | null | und
     return "";
   }
 
-  // Git names a clone of `app/.git` after the checkout, `app`.
-  const checkout = /(?:^|[/\\:])([^/\\:]+)[/\\]+\.git[/\\]*$/.exec(
-    schemeIndex >= 0 ? pathPart.replace(/^[^/\\]*/, "") : pathPart,
-  )?.[1];
-  const lastSegment = (checkout ?? segments.at(-1) ?? "").trim();
-  if (!checkout && hasHost && segments.length === 2 && /^\d+$/.test(lastSegment)) {
+  const lastSegment = segments.at(-1)?.trim() ?? "";
+  if (hasHost && segments.length === 2 && /^\d+$/.test(lastSegment)) {
     return "";
   }
   const name = lastSegment.endsWith(".git") ? lastSegment.slice(0, -".git".length) : lastSegment;
-  return name === "." || name === ".." || checkout === "~" ? "" : name;
+  return name === "." || name === ".." ? "" : name;
 }
 
 /** The folder a clone gets below its base: `<repo>`, or `<host>/<owner>/<repo>` like ghq. */

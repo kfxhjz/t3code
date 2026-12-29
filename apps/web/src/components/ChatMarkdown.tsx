@@ -76,7 +76,7 @@ import {
 import { mediaUrlReference } from "@t3tools/client-runtime/media-reference";
 import { mediaKindFromPath, mediaMimeTypeFromExtension } from "@t3tools/shared/mediaPreview";
 import { InlineAudioPreview } from "./files/InlineAudioPreview";
-import { AttachedImagesContext, HostImageUrlContext } from "./chat/hostImageUrl";
+import { HostImageUrlContext } from "./chat/hostImageUrl";
 import * as Cause from "effect/Cause";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -2074,29 +2074,6 @@ const CHAT_MARKDOWN_COMPONENTS = {
     const copyMarkdown = markdownImageCopy(altText, srcString, authoredTitle);
     const { className, style: _style, width, height, ...imageProps } = props;
     const authoredSizeStyle = authoredImageSizeStyle(width, height);
-    const attachedImages = use(AttachedImagesContext);
-    if (attachedImages && srcString.startsWith("attachment:")) {
-      const authoredName = srcString.slice("attachment:".length);
-      const name = attachedImages.has(authoredName)
-        ? authoredName
-        : safeDecodeURIComponent(authoredName);
-      const attachedSrc = attachedImages.get(name);
-      if (!attachedSrc) return altText;
-      return (
-        <ChatMarkdownImage
-          key={name}
-          src={attachedSrc}
-          alt={altText}
-          copyMarkdown={copyMarkdown}
-          standalone={standalone}
-          className={className}
-          style={authoredSizeStyle}
-          imageProps={imageProps}
-          actionsSource={{ kind: "image", name: altText || name, src: attachedSrc }}
-          onImageExpand={imageExpand}
-        />
-      );
-    }
     const imageSource = classifyMarkdownImageSource(classifiedSrc, imageBaseDir ?? cwd);
     const mediaKind = mediaKindFromPath(classifiedSrc);
     if (sourceControlContent && imageSource._tag === "WorkspaceFile") {
@@ -2317,16 +2294,15 @@ const CHAT_MARKDOWN_COMPONENTS = {
             className={codeBlock.className}
             code={codeBlock.code}
             themeName={diffThemeName}
-            isStreaming={isStreaming && !isClosedCodeFence(node, text, codeBlock.code)}
+            isStreaming={isStreaming}
           />
         </Suspense>
       </RenderErrorBoundary>
     );
-    if (/^mermaid$/i.test(language)) {
+    if (language === "mermaid") {
       return (
         <MarkdownMermaidCodeBlock
           code={codeBlock.code}
-          language={language}
           fenceTitle={fenceTitle}
           theme={resolvedTheme}
           isStreaming={isStreaming && !isClosedCodeFence(node, text, codeBlock.code)}

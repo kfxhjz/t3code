@@ -13,16 +13,12 @@ import {
   renderRetainedPopup,
   useDialogActionInitialFocus,
 } from "~/components/ui/dialog";
-import { PopupActionsProvider, usePopupActionsRef } from "./open-popups";
 import { usePortalContainer } from "./portal-container";
 
 function AlertDialog<Payload>(props: AlertDialogPrimitive.Root.Props<Payload>) {
-  const actionsRef = usePopupActionsRef(props.actionsRef);
   return (
     <ControlledOpenContext value={props.open}>
-      <PopupActionsProvider value={actionsRef}>
-        <AlertDialogPrimitive.Root {...props} actionsRef={actionsRef} />
-      </PopupActionsProvider>
+      <AlertDialogPrimitive.Root {...props} />
     </ControlledOpenContext>
   );
 }

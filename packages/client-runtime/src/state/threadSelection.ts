@@ -126,8 +126,9 @@ export interface BulkThreadActionsPlan {
 }
 
 /**
- * A stopped or cancelled run and a scheduled check that said nothing have no result of their own
- * to mark unread, so the menus leave the action out after one.
+ * Mark unread rewinds the visit to just before the latest run ended, and a stopped or cancelled
+ * run or a scheduled check that said nothing never reads as unread, so none of those can be
+ * marked unread.
  */
 export function canMarkThreadUnread(
   thread: Pick<EnvironmentThreadShell, "latestRun" | "runtime" | "source">,

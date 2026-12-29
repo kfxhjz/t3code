@@ -3,7 +3,7 @@ import { insertLead } from "@t3tools/client-runtime/state/thread-search";
 import {
   foldSearchQuery,
   isMessagePhraseMatch,
-  isNamePhraseMatch,
+  isWholeNameMatch,
   PALETTE_SECONDARY_LIMIT,
   PALETTE_THREAD_LIMIT,
   rankSearchGroups,
@@ -43,8 +43,7 @@ export interface CommandPaletteResult extends CommandPaletteItem {
 }
 
 /**
- * Names holding the whole query, then exact message phrases, precede weaker matches,
- * as in the web and RN palette.
+ * Whole names and exact message phrases precede weaker matches, as in the web and RN palette.
  */
 export function filterCommandPaletteItems(
   items: ReadonlyArray<CommandPaletteItem>,
@@ -86,7 +85,7 @@ export function filterCommandPaletteItems(
         )
       : [],
   );
-  const namePhrases: CommandPaletteResult[] = [];
+  const wholeNames: CommandPaletteResult[] = [];
   const ranked: CommandPaletteResult[] = [];
   for (const { group, ranked: entries } of groups) {
     const limit =
@@ -100,8 +99,8 @@ export function filterCommandPaletteItems(
       (left, right) => Number(left.item.secondary ?? false) - Number(right.item.secondary ?? false),
     )) {
       if (remaining === 0) break;
-      const namePhrase = !item.secondary && phraseKeys.size > 0 && isNamePhraseMatch(match.quality);
-      if (!namePhrase && phraseKeys.has(item.key)) continue;
+      const wholeName = !item.secondary && phraseKeys.size > 0 && isWholeNameMatch(match.quality);
+      if (!wholeName && phraseKeys.has(item.key)) continue;
       const matchHint = match.explain?.();
       const result = {
         ...item,
@@ -109,13 +108,13 @@ export function filterCommandPaletteItems(
         ...(matchHint ? { matchHint } : {}),
         ...(match.contextOnly ? { contextOnly: true } : {}),
       };
-      (namePhrase ? namePhrases : ranked).push(result);
+      (wholeName ? wholeNames : ranked).push(result);
       remaining -= 1;
     }
   }
   if (actionsOnly || messageMatchKeys.length === 0) return ranked;
 
-  const listed = new Set([...namePhrases, ...ranked].map((item) => item.key));
+  const listed = new Set([...wholeNames, ...ranked].map((item) => item.key));
   const threadByKey = new Map(
     items.filter((item) => item.kind === "thread").map((item) => [item.key, item]),
   );
@@ -130,9 +129,9 @@ export function filterCommandPaletteItems(
   const lead = ranked.some((item) => item.contextOnly)
     ? fromMessages.find((item) => item.key === leadKey)
     : undefined;
-  if (lead === undefined) return [...namePhrases, ...phrases, ...ranked, ...fromMessages];
+  if (lead === undefined) return [...wholeNames, ...phrases, ...ranked, ...fromMessages];
   return [
-    ...namePhrases,
+    ...wholeNames,
     ...phrases,
     ...insertLead(ranked, { ...lead, leads: true }, (item) => item.contextOnly === true),
     ...fromMessages.filter((item) => item !== lead),

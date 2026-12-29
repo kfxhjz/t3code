@@ -2,13 +2,22 @@ import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { DEFAULT_TOKENIZE_MAX_LENGTH } from "@pierre/diffs";
 import type { FileOptions } from "@pierre/diffs/react";
 import { useGT } from "gt-react";
-import { useEffect, useEffectEvent, useImperativeHandle, type RefObject } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useEffectEvent,
+  useImperativeHandle,
+  type RefObject,
+} from "react";
 
 import { ChunkedMarkdown } from "./ChunkedMarkdown";
-import { LargeTextPreview } from "./LargeTextPreview";
+import { FileSurfaceLoading } from "./fileSurfaceChrome";
 import { countLineBreaks, useFullFileMarkdown, useFullFileText } from "./fullFileText";
 import { FULL_TEXT_MAX_BYTES } from "./largeTextProtocol";
 import SourceFilePreview, { type ReadOnlySourceQuoteSelection } from "./ReadOnlySourcePreview";
+
+const LargeTextViewer = lazy(() => import("./LargeTextViewer"));
 
 /**
  * A file past the 1 MB read, shown like any other file once its full text arrives. Tables, and
@@ -118,18 +127,20 @@ function CopyText(props: {
 
 function PlainViewer(props: Parameters<typeof LargeFilePreview>[0]) {
   return (
-    <LargeTextPreview
-      name={props.name}
-      src={props.src}
-      {...(props.sizeBytes > 0 ? { sizeBytes: props.sizeBytes } : {})}
-      isLocalFile={props.isLocalFile === true}
-      copyContents={props.copyContents}
-      onRetry={props.onRetry}
-      onLoad={props.onLoad}
-      delimiter={props.delimiter}
-      revealLine={props.revealLine}
-      revealRequestId={props.revealRequestId}
-      wordWrap={props.wordWrap}
-    />
+    <Suspense fallback={<FileSurfaceLoading />}>
+      <LargeTextViewer
+        name={props.name}
+        src={props.src}
+        {...(props.sizeBytes > 0 ? { sizeBytes: props.sizeBytes } : {})}
+        isLocalFile={props.isLocalFile === true}
+        copyContents={props.copyContents}
+        onRetry={props.onRetry}
+        onLoad={props.onLoad}
+        delimiter={props.delimiter}
+        revealLine={props.revealLine}
+        revealRequestId={props.revealRequestId}
+        wordWrap={props.wordWrap}
+      />
+    </Suspense>
   );
 }

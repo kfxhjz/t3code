@@ -187,15 +187,13 @@ const wrapBoxThreads = (seen: Ref.Ref<Seen>, linkSession: Ref.Ref<string>) =>
           real
             .listProjectThreads(input)
             .pipe(Effect.flatMap((threads) => Effect.forEach(threads, attachLinkOrigin))),
-        readShellSnapshot: () =>
+        getShellSnapshot: () =>
           real
-            .readShellSnapshot()
+            .getShellSnapshot()
             .pipe(
-              Effect.map(
-                Effect.flatMap((snapshot) =>
-                  Effect.forEach(snapshot.threads, attachLinkOrigin).pipe(
-                    Effect.map((threads) => ({ ...snapshot, threads })),
-                  ),
+              Effect.flatMap((snapshot) =>
+                Effect.forEach(snapshot.threads, attachLinkOrigin).pipe(
+                  Effect.map((threads) => ({ ...snapshot, threads })),
                 ),
               ),
             ),

@@ -137,10 +137,7 @@ export function mergeTabRecord<V>(
 type RecordFields = Record<string, Record<string, unknown>>;
 
 /** Local storage for a store of keyed records that keeps the entries other tabs saved. */
-export function createTabMergedStorage(options?: {
-  /** Each companion entry is saved from the same tab as the source entry it describes. */
-  readonly pairedFields?: ReadonlyArray<readonly [sourceField: string, companionField: string]>;
-}): PersistStorage<RecordFields> & {
+export function createTabMergedStorage(): PersistStorage<RecordFields> & {
   /** Also drops an entry that only another tab saved, with the next write. */
   forget: (key: string) => void;
 } {
@@ -151,8 +148,6 @@ export function createTabMergedStorage(options?: {
   /** This tab's own state as of its last read or write; entries it still matches were not edited here. */
   let baseline: StorageValue<RecordFields> | null = null;
   let lastWrite: { text: string; value: StorageValue<RecordFields> } | null = null;
-  /** Stored text without entries from other tabs. While it is still stored there is nothing to merge. */
-  let ownText: string | null = null;
   const forgotten = new Set<string>();
 
   const readStored = (text: unknown) => {
@@ -167,60 +162,34 @@ export function createTabMergedStorage(options?: {
   return {
     getItem: (name) => {
       baseline = null;
-      ownText = null;
       let text: unknown = null;
       try {
         text = storage().getItem(name);
       } catch {}
-      baseline = parse(text);
-      if (typeof text === "string") ownText = text;
-      return baseline;
+      return (baseline = parse(text));
     },
     setItem: (name, value) => {
+      if (forgotten.size === 0 && baseline && Equal.equals(baseline, value)) return;
       try {
         // A failed read or write leaves the baseline alone, so the next change saves this one too.
-        const storedText = storage().getItem(name);
-        const own = storedText === ownText;
-        if (!own && forgotten.size === 0 && baseline && Equal.equals(baseline, value)) return;
-        const stored = own ? null : readStored(storedText);
-        const merges = stored?.version === value.version;
+        const stored = readStored(storage().getItem(name));
         const state: RecordFields = { ...value.state };
-        if (stored && merges) {
+        if (stored && stored.version === value.version) {
           for (const [field, local] of Object.entries(value.state)) {
             state[field] = mergeTabRecord(stored.state[field], local, baseline?.state[field] ?? {});
-            for (const key of forgotten) {
-              if (!(key in local)) delete state[field][key];
-            }
-          }
-          for (const [sourceField, companionField] of options?.pairedFields ?? []) {
-            const local = value.state[sourceField] ?? {};
-            const previous = baseline?.state[sourceField] ?? {};
-            const companion = (state[companionField] ??= {});
-            for (const key of new Set([
-              ...Object.keys(state[sourceField] ?? {}),
-              ...Object.keys(previous),
-            ])) {
-              const changed = !Equal.equals(local[key], previous[key]);
-              const paired = (changed ? value : stored).state[companionField]?.[key];
-              if (companion[key] === paired) continue;
-              if (!changed && Equal.equals(local[key], stored.state[sourceField]?.[key])) continue;
-              if (paired === undefined) delete companion[key];
-              else companion[key] = paired;
-            }
+            for (const key of forgotten) delete state[field][key];
           }
         }
         const merged = { ...value, state };
         const text = JSON.stringify(merged);
-        if (text !== storedText) storage().setItem(name, text);
+        storage().setItem(name, text);
         lastWrite = { text, value: merged };
-        ownText = merges ? null : text;
         baseline = value;
         forgotten.clear();
       } catch {}
     },
     removeItem: (name) => {
       baseline = null;
-      ownText = null;
       try {
         storage().removeItem(name);
       } catch {}

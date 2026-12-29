@@ -6,7 +6,6 @@ import {
 } from "@t3tools/client-runtime/voice-input";
 import { useGT } from "gt-react";
 import { useEffect, useId, useState } from "react";
-import { subscribeDocumentReturn } from "../../lib/documentActivity";
 import { ensureLocalApi } from "../../localApi";
 import { runEnvironmentSpeech } from "../../speech/runEnvironmentSpeech";
 import { OpenRouterIcon } from "../Icons";
@@ -59,7 +58,7 @@ export function OpenRouterSignIn({
     let checking = false;
     // Asks about this sign-in, not whether a key exists, so replacing a saved key works too.
     const check = () => {
-      if (checking) return;
+      if (checking || document.visibilityState !== "visible") return;
       checking = true;
       void runEnvironmentSpeech(getOpenRouterSignInStatus(prepared, waitingFor)).then(
         ({ status }) => {
@@ -81,7 +80,12 @@ export function OpenRouterSignIn({
         },
       );
     };
-    return subscribeDocumentReturn(check);
+    window.addEventListener("focus", check);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      window.removeEventListener("focus", check);
+      document.removeEventListener("visibilitychange", check);
+    };
   }, [waitingFor, prepared, onSignedIn, gt]);
 
   const finish = async (state: string) => {

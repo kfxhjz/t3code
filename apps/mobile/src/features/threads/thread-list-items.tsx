@@ -2386,7 +2386,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     projectDisplayName: props.projectDisplayName,
     projectIconFallbacks,
     branch: thread.branch,
-    isWorktree: !props.project?.isScratch && Boolean(thread.worktreePath?.trim()),
+    isWorktree: Boolean(thread.worktreePath?.trim()),
     issues: thread.issues,
     issueAction:
       !props.preview && !selectionMode && issueBadgeLabel
@@ -2473,7 +2473,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
       <View
         className={cn(
           "items-center justify-center",
-          multiSelected ? "border-primary bg-primary" : "border-foreground/55 bg-transparent",
+          multiSelected ? "border-primary bg-primary" : "border-secondary-border bg-transparent",
         )}
         style={{
           width: checkboxSize,
@@ -2556,13 +2556,8 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
   );
 
   // Keep one View around ThreadRowLines so sync/busy opacity changes do not remount its subtree mid-tap.
-  // Not collapsable: without an opacity Android drops the native view, and a quick change back can
-  // leave the row's old status text on screen under the new one.
   const dimmedCardContent = (
-    <View
-      collapsable={false}
-      style={fadeCard ? FADED_CARD_STYLE : syncDimmed ? SYNC_DIMMED_STYLE : undefined}
-    >
+    <View style={fadeCard ? FADED_CARD_STYLE : syncDimmed ? SYNC_DIMMED_STYLE : undefined}>
       {cardContent}
     </View>
   );
@@ -2722,7 +2717,6 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
         style={slimStyle}
       >
         <View
-          collapsable={false}
           style={syncDimmed ? SYNC_DIMMED_STYLE : undefined}
           className={cn(
             "flex-row items-center gap-2",
@@ -3080,9 +3074,8 @@ export function threadRowItemNode(
           )}
         </View>
       ) : null;
-    case "branch": {
-      const branchLabel = content.branch || (content.isWorktree ? m(msg("Detached HEAD")) : null);
-      return branchLabel ? (
+    case "branch":
+      return content.branch ? (
         <View className="min-w-0 flex-row items-center gap-1">
           {content.isWorktree ? (
             <ThreadWorktreeSymbol size={metrics.machineIconSize} tintColorClassName={tone.icon} />
@@ -3099,12 +3092,11 @@ export function threadRowItemNode(
               ellipsizeMode="middle"
               numberOfLines={1}
             >
-              {branchLabel}
+              {content.branch}
             </Text>
           )}
         </View>
       ) : null;
-    }
     case "issues": {
       if (!content.issues?.[0]) return null;
       const badge = (

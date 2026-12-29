@@ -17,7 +17,7 @@ import {
   type RtfDecoder,
   type RtfParagraph,
 } from "@t3tools/shared/rtf";
-import { rtfFormFieldChoices } from "@t3tools/shared/rtfFormField";
+import { rtfDropDownChoices } from "@t3tools/shared/rtfFormField";
 import { notebookOutputGroups } from "@t3tools/shared/notebookOutput";
 import { terminalOutputPlainText } from "@t3tools/shared/terminalOutput";
 import { decodeHTMLAttribute } from "entities";
@@ -27,13 +27,7 @@ import { base64Bytes } from "../../lib/base64";
 import { type OfficeWorkerResult, type NotebookCell } from "./officePreviewProtocol";
 import { isPreviewError, PreviewError } from "./previewFailure";
 import { officeXmlDecoder } from "./officeArchive";
-import {
-  joinNotebookText,
-  notebookAttachedImages,
-  notebookImage,
-  notebookRecord as record,
-} from "@t3tools/client-runtime/notebook-images";
-import { isSignedNumberDisplay } from "@t3tools/client-runtime/signed-number";
+import { isSignedNumberDisplay } from "./office/sheet-cells";
 import {
   archivePath,
   escape,
@@ -583,10 +577,18 @@ function odsColumnRunEnd(node: XmlNode, start: number): number {
   return end;
 }
 
+export type ParsedOdsWorkbook = {
+  readonly type: "ods";
+  readonly sheets: (Extract<OfficeWorkerResult, { type: "ods" }>["sheets"][number] & {
+    /** Visible row and column offsets of signed numeric values. */
+    readonly signedNumberColumns: Partial<Record<number, number[]>>;
+  })[];
+};
+
 export async function openDocument(
   archive: JSZip,
   kind: "odt" | "ods" | "odp",
-): Promise<Extract<OfficeWorkerResult, { type: "document" | "ods" }>> {
+): Promise<Extract<OfficeWorkerResult, { type: "document" }> | ParsedOdsWorkbook> {
   markupBytes = 0;
   odfNotes.length = 0;
   const content = await archive.file("content.xml")?.async("uint8array");
@@ -787,9 +789,19 @@ export async function openDocument(
   }
   return { type: "document", navigation: kind === "odp" ? "slide" : "page", pages: rendered };
 }
+function record(value: unknown): Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
 const NOTEBOOK_TEXT_LIMIT = 256_000;
 function notebookText(value: unknown, limit = NOTEBOOK_TEXT_LIMIT): string {
-  const result = joinNotebookText(value);
+  const result =
+    typeof value === "string"
+      ? value
+      : Array.isArray(value)
+        ? value.filter((part) => typeof part === "string").join("")
+        : "";
   if (result.length > limit) throw new PreviewError({ code: "notebook-cell-too-large" });
   return result;
 }
@@ -820,13 +832,11 @@ function notebookOutputText(output: Record<string, unknown>, data: Record<string
   const trimmedPlain = plain.trim();
   const plainIsBlank = !trimmedPlain;
   if (!plainIsBlank && output.text == null && output.output_type !== "stream") {
-    const label = /^<IPython\.core\.display\.(Markdown|Math|Latex) object>$/.exec(trimmedPlain);
-    if (label) {
-      // This source is optional; when oversized, keep the label instead of failing the preview.
-      const mime = label[1] === "Markdown" ? "text/markdown" : "text/latex";
-      const raw = notebookText(data[mime], Infinity);
-      const source = raw.length > NOTEBOOK_TEXT_LIMIT ? "" : terminalOutputPlainText(raw);
-      if (source.trim()) return source;
+    if (trimmedPlain === "<IPython.core.display.Markdown object>") {
+      // This Markdown is optional; when oversized, keep the label instead of failing the preview.
+      const raw = notebookText(data["text/markdown"], Infinity);
+      const markdown = raw.length > NOTEBOOK_TEXT_LIMIT ? "" : terminalOutputPlainText(raw);
+      if (markdown.trim()) return markdown;
     }
     return plain;
   }
@@ -873,10 +883,6 @@ export function openNotebook(bytes: ArrayBuffer): OfficeWorkerResult {
     return {
       kind: cell.cell_type === "markdown" ? "markdown" : cell.cell_type === "code" ? "code" : "raw",
       source: notebookText(cell.source),
-      images:
-        cell.cell_type === "markdown"
-          ? notebookAttachedImages(cell.attachments, base64ImageFits)
-          : undefined,
       outputs: Array.from(groups, (group) => {
         if (group.kind === "stream") {
           return {
@@ -886,17 +892,12 @@ export function openNotebook(bytes: ArrayBuffer): OfficeWorkerResult {
         }
         const output = record(group.output);
         const data = record(output.data);
-        const image = notebookImage(data, base64ImageFits, () => {
-          throw new PreviewError({ code: "notebook-cell-too-large" });
-        });
-        if (image) {
-          // This text is optional; when oversized, keep the image instead of failing the preview.
-          const raw = notebookText(data["text/plain"], Infinity);
-          return {
-            kind: "image" as const,
-            text: image,
-            fallback: raw.length > NOTEBOOK_TEXT_LIMIT ? "" : terminalOutputPlainText(raw),
-          };
+        for (const mime of ["image/png", "image/jpeg", "image/gif", "image/webp"]) {
+          if (data[mime]) {
+            const base64 = notebookText(data[mime], 4 * 1024 * 1024).replaceAll(/\s/g, "");
+            if (base64ImageFits(base64))
+              return { kind: "image" as const, text: `data:${mime};base64,${base64}` };
+          }
         }
         const html = notebookText(data["text/html"]);
         if (html.trim() && htmlImagesFit(html)) return { kind: "html" as const, text: html };
@@ -1120,8 +1121,8 @@ export function openRtf(bytes: ArrayBuffer): OfficeWorkerResult {
   // A MACROBUTTON field's text follows this header; (?![ \r\n]) keeps a failed match linear.
   const macroButtonHeader =
     /^ *MACROBUTTON +[^\s\\{}]+ [ \r\n]*(?![ \r\n])(?=(?:[^\\{}]|\\[^])*\}\})/;
-  const formFieldChoice = rtfFormFieldChoices(source);
-  let shownChoice: ReturnType<typeof formFieldChoice>;
+  const dropDownChoice = rtfDropDownChoices(source);
+  let shownEntry: number | undefined;
   const unicodeBody = (start: number) => {
     let depth = 0;
     rtfToken.lastIndex = start;
@@ -1266,8 +1267,8 @@ export function openRtf(bytes: ArrayBuffer): OfficeWorkerResult {
           state.skip = false;
           i += button[0].length;
         } else if (field && !hidden(field)) {
-          shownChoice = formFieldChoice(i);
-          const glyph = typeof shownChoice === "string" ? shownChoice : rtfSymbolField(source, i);
+          shownEntry = dropDownChoice(i);
+          const glyph = rtfSymbolField(source, i);
           if (glyph) emit(glyph, false);
           else if (RTF_EMPTY_EQ_FIELD.test(source.slice(i, i + 4096))) {
             startParagraph();
@@ -1275,7 +1276,7 @@ export function openRtf(bytes: ArrayBuffer): OfficeWorkerResult {
             state.skip = false;
           }
         }
-      } else if (word === "ffl" && i === shownChoice) {
+      } else if (word === "ffl" && i === shownEntry) {
         // A drop-down form field with no cached result shows the entry its instruction picks.
         decodeBytes();
         state.skip = false;
@@ -1298,9 +1299,6 @@ export function openRtf(bytes: ArrayBuffer): OfficeWorkerResult {
           "footerl",
           "footerr",
           "footerf",
-          // Doxygen writes bookmark names without the \* that lets readers skip them.
-          "bkmkstart",
-          "bkmkend",
           "filetbl",
           "datastore",
           "themedata",

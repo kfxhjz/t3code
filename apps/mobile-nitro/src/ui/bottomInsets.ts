@@ -14,12 +14,6 @@ export function useBottomInset(): number {
   return useSafeAreaEdges(BOTTOM_EDGE).bottom;
 }
 
-/** The bottom safe area on Android, where scroll and web views don't inset themselves; 0 on iOS. */
-export function useUnadjustedBottomInset(): number {
-  const bottom = useBottomInset();
-  return Platform.OS === "android" ? bottom : 0;
-}
-
 const BOTTOM_EDGE = ["bottom"] as const;
 
 // The Duo sidebar's search and compose toolbar rests on the rail line. Its glass, and the touches it

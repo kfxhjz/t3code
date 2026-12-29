@@ -26,7 +26,6 @@ import { useNativeColumnLayoutMetrics } from "../../native/native-layout-metrics
 import { useWorkspaceState } from "../../state/workspace";
 import { useProjects } from "../../state/entities";
 import { environmentPresentations } from "../../state/presentation";
-import { appReturningAtom } from "../../state/threads";
 import { PullRequestListRow } from "./PullRequestListRow";
 import {
   PullRequestListFilters,
@@ -182,11 +181,12 @@ export function PullRequestsScreen(
         environment.connectionState === "connected",
     ),
   );
-  const reconnecting =
-    useAtomValue(appReturningAtom) && targets.length > 0 && connectedTargets.length === 0;
-  // The header names the projects that could not be read, so an empty list is not "no matches".
-  const readFailed =
-    connectedTargets.length > 0 && result.error === null && result.data.errors.length > 0;
+  // The header names the projects that refused the search, so an empty list is not "No results".
+  const searchFailed =
+    query !== "" &&
+    connectedTargets.length > 0 &&
+    result.error === null &&
+    result.data.errors.length > 0;
   const { actions, select, busyKey } = usePullRequestListActions(
     connectedTargets.map((target) => target.environmentId),
     result.updateEntry,
@@ -431,11 +431,11 @@ export function PullRequestsScreen(
           ) : undefined
         }
         ListEmptyComponent={
-          reconnecting || (result.isPending && connectedTargets.length > 0) ? (
+          result.isPending && connectedTargets.length > 0 ? (
             <View className="items-center py-12">
               <AppActivityIndicator colorClassName="accent-icon" />
             </View>
-          ) : readFailed ? null : (
+          ) : searchFailed ? null : (
             <View className="px-8 py-12">
               <EmptyState
                 title={

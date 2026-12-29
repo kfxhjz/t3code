@@ -12,9 +12,8 @@ export function extractFenceLanguage(className: string | undefined): string {
 }
 
 export function highlighterLanguageOf(language: string): string {
-  const normalized = language.toLowerCase();
   // Shiki doesn't bundle a gitignore grammar; ini is a close match.
-  return normalized === "gitignore" ? "ini" : normalized;
+  return language === "gitignore" ? "ini" : language;
 }
 
 const FENCE_TITLE_ATTR_REGEX =
@@ -112,9 +111,7 @@ export function isClosedCodeFence(node: Element | undefined, text: string, code:
   const opening = /^(?:`{3,}|~{3,})/.exec(source)?.[0];
   // One class for the blockquote prefix: nested quantifiers here backtrack
   // exponentially on code lines that start with many `> ` markers.
-  // Only the last line is searched: this runs on every update of a streaming fence.
-  const lastLine = source.slice(source.lastIndexOf("\n") + 1);
-  const closingMatch = /(?:^|\r)([ \t>]*)(`{3,}|~{3,})[ \t\r]*$/.exec(lastLine);
+  const closingMatch = /(?:^|[\r\n])([ \t>]*)(`{3,}|~{3,})[ \t\r]*$/.exec(source);
   const closing = closingMatch?.[2];
   let lineStart = start;
   while (lineStart > 0 && text[lineStart - 1] !== "\n" && text[lineStart - 1] !== "\r") {

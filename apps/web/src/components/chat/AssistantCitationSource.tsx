@@ -31,8 +31,7 @@ export function observeAssistantCitationCommentSource({
   citation: AssistantCitation;
   onUnavailable: () => void;
 }): () => void {
-  const { source, viewport } = anchor;
-  const range = "frame" in anchor.range ? null : anchor.range;
+  const { source, range, viewport } = anchor;
   const view = source.ownerDocument.defaultView;
   const registry = view?.CSS?.highlights;
   const body = source.ownerDocument.body;
@@ -47,7 +46,7 @@ export function observeAssistantCitationCommentSource({
     if (stopped) return;
     stopped = true;
     observer.disconnect();
-    if (!highlight || !range) return;
+    if (!highlight) return;
     highlight.delete(range);
     if (highlight.size === 0 && registry?.get(COMMENT_HIGHLIGHT_NAME) === highlight) {
       registry.delete(COMMENT_HIGHLIGHT_NAME);
@@ -64,7 +63,6 @@ export function observeAssistantCitationCommentSource({
       unavailable();
       return false;
     }
-    if (!range) return true;
     if (
       sourceChanged ||
       range.collapsed ||
@@ -83,7 +81,7 @@ export function observeAssistantCitationCommentSource({
   };
 
   if (!validate(false)) return dispose;
-  if (range && view?.Highlight && registry) {
+  if (view?.Highlight && registry) {
     const existing = registry.get(COMMENT_HIGHLIGHT_NAME);
     highlight = existing ?? new view.Highlight();
     highlight.add(range);

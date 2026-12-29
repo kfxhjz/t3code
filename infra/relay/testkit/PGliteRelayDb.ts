@@ -32,9 +32,6 @@ const HoldsLock = Context.Reference<boolean>("t3code-relay/testkit/PGliteRelayDb
   defaultValue: () => false,
 });
 
-/** Runs queries as if on their own connection, so a story can hold one while others continue. */
-export const onSeparateConnection = Effect.provideService(HoldsLock, true);
-
 const execSql = (pg: PGlite, sqlText: string) =>
   Effect.tryPromise({
     try: () => pg.exec(sqlText),

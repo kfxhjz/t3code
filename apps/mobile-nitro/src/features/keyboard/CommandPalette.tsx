@@ -299,7 +299,7 @@ function CommandPaletteContent() {
 function OpenCommandPaletteContent() {
   const theme = useTheme();
   const m = useMessages();
-  const projectOrder = useAtomValue(projectOrderFamily(m));
+  const projectOrder = useAtomValue(paletteProjectOrderFamily(m));
   const insets = useSafeArea("left", "right");
   const bottomInset = useBottomInset();
   const query = useAtomValue(queryAtom);
@@ -479,7 +479,7 @@ function OpenCommandPaletteContent() {
         kind: "action",
         title: m(msg("Open Wrapped 2026")),
         searchTerms: ["wrapped", "year", "recap", "review", "stats", "share"],
-        run: () => openAppLink({ kind: "wrapped" }),
+        run: () => openTabDetail("UsageTab", "Wrapped"),
       },
       {
         key: "usage",
@@ -940,7 +940,7 @@ const NO_THREAD_SHELL = Atom.make(null);
 // ranks Recent Threads by recorded opens, so it follows them.
 // Home's project order, from the rows Home lists. Shells change on every agent tick but the order
 // rarely does; the equality check keeps the open palette from rebuilding its items on each tick.
-export const projectOrderFamily = Atom.family((m: MessageResolver) =>
+const paletteProjectOrderFamily = Atom.family((m: MessageResolver) =>
   Atom.make((get) =>
     homeProjectGroupOrder(
       {

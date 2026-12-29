@@ -60,7 +60,6 @@ const {
   screenToDipRectMock,
   shortcutForkArgs,
   shortcutForkOptions,
-  shortcutHelperState,
   shortcutProcesses,
   spawnedPollers,
   thumbnailFromPathMock,
@@ -142,7 +141,6 @@ const {
   screenToDipRectMock: vi.fn((_window: unknown, bounds: Electron.Rectangle) => bounds),
   shortcutForkArgs: [] as Array<ReadonlyArray<string>>,
   shortcutForkOptions: [] as Array<{ env?: NodeJS.ProcessEnv }>,
-  shortcutHelperState: { silent: false },
   shortcutProcesses: [] as Array<{
     emit: (event: string, value?: unknown) => void;
     kill: ReturnType<typeof vi.fn>;
@@ -253,7 +251,7 @@ vi.mock("node:child_process", () => ({
       },
       kill: record.kill,
     };
-    if (!shortcutHelperState.silent) queueMicrotask(() => record.emitStderr("ready\n"));
+    queueMicrotask(() => record.emitStderr("ready\n"));
     return child;
   },
   fork: (_path: string, args: ReadonlyArray<string>, options: { env?: NodeJS.ProcessEnv }) => {
@@ -282,7 +280,7 @@ vi.mock("node:child_process", () => ({
     shortcutForkArgs.push(args);
     shortcutForkOptions.push(options);
     shortcutProcesses.push(process);
-    if (!shortcutHelperState.silent) queueMicrotask(() => process.emit("message", "ready"));
+    queueMicrotask(() => process.emit("message", "ready"));
     return process;
   },
 }));
@@ -1469,43 +1467,6 @@ it.effect("waits for initialization before serving early shortcut state reads", 
     assert.deepEqual(state.shortcut, saved.snapShotShortcut);
     assert.isTrue(state.shortcutRegistered);
   }),
-);
-
-it.effect.each(["darwin", "win32"] as const)(
-  "gives up on a %s shortcut helper that never reports ready",
-  (platform) => {
-    accessibilityTrustedMock.mockReset().mockReturnValue(true);
-    mediaAccessStatusMock.mockReset().mockReturnValue("granted");
-    shortcutHelperState.silent = true;
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-
-    return Effect.scoped(
-      Effect.gen(function* () {
-        const service = yield* DesktopSnapShot.make;
-        const enabled = yield* service
-          .configure(enabledSettings())
-          .pipe(Effect.forkScoped({ startImmediately: true }));
-        const helper = (platform === "darwin" ? spawnedPollers : shortcutProcesses).at(-1)!;
-
-        vi.advanceTimersByTime(60_000);
-        yield* TestClock.adjust("60 seconds");
-        assert.isAbove(helper.kill.mock.calls.length, 0, "the silent helper is still running");
-
-        yield* Fiber.join(enabled);
-        const state = yield* service.state;
-        assert.isFalse(state.shortcutRegistered);
-        assert.isNotNull(state.shortcutMessage);
-      }),
-    ).pipe(
-      Effect.provide(layerTest(platform)),
-      Effect.ensuring(
-        Effect.sync(() => {
-          vi.useRealTimers();
-          shortcutHelperState.silent = false;
-        }),
-      ),
-    );
-  },
 );
 
 it.effect("waits to apply settings while permissions are pending", () => {

@@ -11,7 +11,6 @@ const mocks = vi.hoisted(() => ({
   pickFile: vi.fn(),
   pickMedia: vi.fn(),
   copy: vi.fn(),
-  copyContentWithinLimit: vi.fn(),
   delete: vi.fn(),
   open: vi.fn(),
   size: vi.fn(),
@@ -90,9 +89,6 @@ vi.mock("expo-file-system", () => {
   };
 });
 
-vi.mock("expo", () => ({
-  requireNativeModule: () => ({ copyContentWithinLimit: mocks.copyContentWithinLimit }),
-}));
 vi.mock("expo-image-picker", () => ({ launchImageLibraryAsync: mocks.pickMedia }));
 vi.mock("expo-document-picker", () => ({ getDocumentAsync: mocks.pickFile }));
 vi.mock("expo-image-manipulator", () => ({
@@ -126,13 +122,11 @@ function sizeOtherFilesAs(bytes: number): void {
 
 describe("composer file attachments", () => {
   beforeEach(() => {
-    vi.unstubAllEnvs();
     mocks.documentUri = "file:///documents";
     mocks.cacheUri = "file:///caches";
     mocks.pickFile.mockReset();
     mocks.pickMedia.mockReset();
     mocks.copy.mockReset();
-    mocks.copyContentWithinLimit.mockReset();
     mocks.delete.mockReset();
     mocks.open.mockReset();
     mocks.size.mockReset();
@@ -617,7 +611,6 @@ describe("composer file attachments", () => {
       ],
     });
     mocks.size.mockReturnValue(620_992);
-    mocks.copyContentWithinLimit.mockResolvedValue(true);
 
     await expect(pickComposerFiles({ existingCount: 0 })).resolves.toEqual({
       files: [
@@ -632,10 +625,10 @@ describe("composer file attachments", () => {
       ],
       error: null,
     });
-    expect(mocks.copyContentWithinLimit).toHaveBeenCalledWith(
+    expect(mocks.pickFile).toHaveBeenCalledWith({ multiple: true, copyToCacheDirectory: true });
+    expect(mocks.copy).toHaveBeenCalledWith(
       uri,
       "file:///documents/t3-composer-attachments/attachment-id-preview-h264.mp4",
-      50 * 1024 * 1024,
     );
     expect(mocks.delete).not.toHaveBeenCalled();
   });
@@ -678,7 +671,9 @@ describe("composer file attachments", () => {
 
   it("copies an Android file whose provider reports no size and only streams", async () => {
     mocks.size.mockImplementation((uri: string) => (uri.startsWith("content:") ? 0 : 42));
-    mocks.copyContentWithinLimit.mockResolvedValue(true);
+    mocks.open.mockImplementation(() => {
+      throw new Error("The content provider may not support random access.");
+    });
     mocks.pickFile.mockResolvedValue({
       canceled: false,
       assets: [
@@ -704,24 +699,6 @@ describe("composer file attachments", () => {
       ],
       error: null,
     });
-  });
-
-  it("stops at the limit when an Android pick of unknown size is too large to store", async () => {
-    vi.stubEnv("EXPO_OS", "android");
-    mocks.pickFile.mockImplementation(async (options: { copyToCacheDirectory: boolean }) => {
-      if (options.copyToCacheDirectory) throw new Error("No space left on device");
-      return {
-        canceled: false,
-        assets: [{ uri: "content://shared/archive", name: "archive.zip", size: null }],
-      };
-    });
-    mocks.copyContentWithinLimit.mockResolvedValue(false);
-
-    await expect(pickComposerFiles({ existingCount: 0 })).resolves.toEqual({
-      files: [],
-      error: "'archive.zip' exceeds the 50 MB attachment limit.",
-    });
-    expect(mocks.copy).not.toHaveBeenCalled();
   });
 
   it("deletes app-owned attachments without touching user-owned files", async () => {
