@@ -507,13 +507,11 @@ jobs:
       - name: Generate checksums and release notes
         shell: bash
         env:
-          GH_TOKEN: ${{ github.token }}
           UPSTREAM_TAG: ${{ needs.prepare.outputs.upstream_tag }}
           VERSION: ${{ needs.prepare.outputs.version }}
         run: |
           set -euo pipefail
           (cd release-assets && sha256sum -- * > SHA256SUMS)
-          gh api "repos/pingdotgg/t3code/releases/tags/${UPSTREAM_TAG}" --jq '.body // ""' > upstream-notes.md
           {
             echo "Fork build of T3 Code ${VERSION} (upstream release \`${UPSTREAM_TAG}\`)."
             echo
@@ -521,7 +519,7 @@ jobs:
             echo
             echo "Artifacts are signed with debug or unsigned keys because this fork does not use the upstream signing credentials."
             echo
-            cat upstream-notes.md
+            echo "Upstream release notes: https://github.com/pingdotgg/t3code/releases/tag/${UPSTREAM_TAG}"
           } > release-notes.md
 
       - name: Publish GitHub Release
