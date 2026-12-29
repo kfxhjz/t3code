@@ -67,7 +67,7 @@ jobs:
             tag="$(gh api repos/pingdotgg/t3code/releases/latest --jq '.tag_name')"
           fi
           version="${tag#v}"
-          release_tag="fork-${tag}"
+          release_tag="v${version}-disable-telemetry"
           channel="stable"
           if [[ "$version" == *-nightly.* ]]; then channel="nightly"; fi
           prerelease="$(gh api "repos/pingdotgg/t3code/releases/tags/$tag" --jq '.prerelease' 2>/dev/null || echo false)"
